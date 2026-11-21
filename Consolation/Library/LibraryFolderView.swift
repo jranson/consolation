@@ -24,6 +24,7 @@ struct LibraryFolderView: View {
     @Environment(ShellModel.self) private var shell
     @Environment(\.libraryPane) private var libraryPane
     @Environment(LibraryViewPreferences.self) private var views
+    @Environment(ResumeStore.self) private var resumePositions
 
     /// How many entries one read asks for.
     static let pageSize = 100
@@ -70,7 +71,8 @@ struct LibraryFolderView: View {
     private var readsEverything: Bool { sort != .server || filter != .all }
 
     private func list(_ items: [MediaItem]) -> some View {
-        let sections = LibraryArrangement.sections(items, sort: sort, filter: filter)
+        let sections = LibraryArrangement.sections(items, sort: sort, filter: filter,
+                                                   progress: resumePositions.progress(of:))
         let showsControls = items.contains { !$0.opensInPlace }
         let showsIndex = sort != .server && sections.count > 1
         return VStack(alignment: .leading, spacing: 8) {

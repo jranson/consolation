@@ -4,7 +4,7 @@
 //
 //  How each library shows its folders: Menu (a list) or Grid (an Etagere, one shelf per folder). Each library keeps
 //  its own choice on this device, and a library added later starts with the style chosen last. Each library also
-//  keeps the order its folders list in, in Menu view (`LibrarySort`).
+//  keeps the order its folders list in, in either view (`LibrarySort`).
 //
 
 import Foundation
@@ -49,7 +49,7 @@ final class LibraryViewPreferences {
     private(set) var styles: [String: LibraryViewStyle]
     /// The style chosen most recently, in any library: a new library starts with it.
     private(set) var lastChosen: LibraryViewStyle
-    /// Each library's order in Menu view, by `SourceID.raw`; Server Order without one.
+    /// Each library's order, by `SourceID.raw`; Server Order without one.
     private(set) var sorts: [String: LibrarySort]
     @ObservationIgnored private let defaults: UserDefaults
 

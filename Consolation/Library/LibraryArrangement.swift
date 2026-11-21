@@ -45,7 +45,7 @@ nonisolated enum LibrarySort: String, CaseIterable, Identifiable, Sendable {
 /// The quick filters above a folder's list.
 nonisolated enum LibraryFilter: String, CaseIterable, Identifiable, Sendable {
     case all
-    /// Started and not finished, or still recording.
+    /// Started and not finished (by the server, or where playback stopped on this device), or still recording.
     case inProgress
     /// Added in the last `recentDays` days.
     case recentlyAdded
@@ -73,10 +73,12 @@ nonisolated struct LibrarySection: Identifiable, Equatable, Sendable {
 
 enum LibraryArrangement {
     /// The sections of `items` filtered by `filter` and ordered by `sort`. Folders come first in their own section;
-    /// items without the sort's date come last.
-    static func sections(_ items: [MediaItem], sort: LibrarySort, filter: LibraryFilter = .all, now: Date = .now,
+    /// items without the sort's date come last. `progress` is how far each item was watched: the server's, or where
+    /// it stopped on this device (`ResumeStore`).
+    static func sections(_ items: [MediaItem], sort: LibrarySort, filter: LibraryFilter = .all,
+                         progress: (MediaItem) -> PlaybackProgress? = \.progress, now: Date = .now,
                          calendar: Calendar = .current) -> [LibrarySection] {
-        let kept = items.filter { matches($0, filter, now: now, calendar: calendar) }
+        let kept = items.filter { matches($0, filter, progress: progress($0), now: now, calendar: calendar) }
         guard sort != .server else {
             return kept.isEmpty ? [] : [LibrarySection(id: "all", title: "", indexLabel: "", items: kept)]
         }
@@ -109,14 +111,14 @@ enum LibraryArrangement {
         }
     }
 
-    static func matches(_ item: MediaItem, _ filter: LibraryFilter, now: Date = .now,
+    static func matches(_ item: MediaItem, _ filter: LibraryFilter, progress: PlaybackProgress?, now: Date = .now,
                         calendar: Calendar = .current) -> Bool {
         switch filter {
         case .all:
             return true
         case .inProgress:
             if case .recording(_, _, true, _) = item.kind { return true }
-            guard let progress = item.progress, !progress.isFinished else { return false }
+            guard let progress, !progress.isFinished else { return false }
             return progress.position > .zero
         case .recentlyAdded:
             guard let added = item.addedAt,

@@ -124,6 +124,7 @@ extension View {
             .environment(app.home)
             .environment(app.homeSettings)
             .environment(app.libraryViews)
+            .environment(app.resumePositions)
             .environment(app.controllers)
             .captureEnvironment(app)
     }

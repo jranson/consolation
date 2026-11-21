@@ -85,4 +85,23 @@ struct LibraryArrangementTests {
         #expect(recent == ["apple", "Banana", "cherry"])
         #expect(Self.sections(.name, .recentlyAdded).allSatisfy { $0.id != "folders" })
     }
+
+    /// A server that reports no progress (Bullpen): where playback stopped on this device counts.
+    @Test func inProgressUsesTheProgressGiven() {
+        let local = PlaybackProgress(position: .seconds(90), duration: .seconds(900), updatedAt: Self.days(1))
+        let sections = LibraryArrangement.sections(Self.items, sort: .server, filter: .inProgress, progress: { item in
+            item.title == "Banana" ? local : item.progress
+        }, now: Self.now, calendar: Self.calendar)
+        #expect(sections.flatMap(\.items).map(\.title) == ["Banana", "Live Game", "Half Watched"])
+    }
+
+    @Test func theResumeStoreFallsBackToWherePlaybackStopped() {
+        let store = ResumeStore(documents: DefaultsDocumentStore(defaults: TestDefaults.make()))
+        let banana = Self.items[2]
+        #expect(store.progress(of: banana) == nil)
+        store.record(banana.id, position: .seconds(120), duration: .seconds(1200))
+        #expect(store.progress(of: banana)?.position == .seconds(120))
+        let watched = Self.items.last
+        #expect(watched.map(store.progress(of:)) == watched?.progress, "the server's progress comes first")
+    }
 }

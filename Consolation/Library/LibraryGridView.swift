@@ -6,7 +6,9 @@
 //  server's top level: Live TV, Keep Watching, Recordings, Series, Videos, Bookmarks), holding that subfolder's
 //  first entries, and a first shelf for the folder's own videos and channels. Cards show the server's artwork, like
 //  Home's. A shelf with more entries than it shows ends with a See All card that opens the subfolder. "Go" plays a
-//  video or channel and opens a folder in place; Back closes this folder.
+//  video or channel and opens a folder in place; Back closes this folder. The quick filters and the sort apply here
+//  too (`LibraryGridShelves`): above the shelves on the Mac, iPad and iPhone, and in the long-press menu on Apple TV,
+//  where the ring of shelves has no edge for focus to leave by.
 //
 
 import EtagereKit
@@ -28,10 +30,19 @@ struct LibraryGridView: View {
     @Environment(ShellModel.self) private var shell
     @Environment(HomeSettings.self) private var settings
     @Environment(GameControllers.self) private var controllers
+    @Environment(LibraryViewPreferences.self) private var views
+    @Environment(ResumeStore.self) private var resumePositions
 
     @State private var model = VideoEtagereModel(shelves: [], configuration: EtagereConfiguration())
     /// What each card stands for: the item it plays, or the folder it opens.
     @State private var items: [VideoCard.ID: MediaItem] = [:]
+    @State private var contents: LibraryGridContents?
+    @State private var hasVideos = false
+    @State private var filter: LibraryFilter = .all
+    #if os(tvOS)
+    @State private var choosesSort = false
+    @State private var choosesFilter = false
+    #endif
     @State private var isLoaded = false
     @State private var failure: String?
     @State private var containerWidth: CGFloat?
@@ -44,10 +55,22 @@ struct LibraryGridView: View {
                                         isTelevision: layout == .television)
     }
 
+    private var sort: LibrarySort { views.sort(for: location.source) }
+
+    /// The whole folder is needed: it is sorted by something other than the server's order, or filtered.
+    private var readsEverything: Bool { sort != .server || filter != .all }
+
     var body: some View {
         Group {
             if isLoaded {
-                etagere
+                VStack(alignment: .leading, spacing: 8) {
+                    #if !os(tvOS)
+                    if hasVideos {
+                        LibraryArrangementBar(filter: $filter, sort: sort) { views.setSort($0, for: location.source) }
+                    }
+                    #endif
+                    etagere
+                }
             } else if failure == nil {
                 ProgressView()
                     .holdsFocusForBack()
@@ -56,7 +79,7 @@ struct LibraryGridView: View {
             if let failure {
                 VStack(alignment: .leading, spacing: 12) {
                     Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-                    if !isLoaded { Button("Try Again") { Task { await load() } } }
+                    if !isLoaded { Button("Try Again") { Task { await arrange() } } }
                 }
             }
         }
@@ -65,7 +88,7 @@ struct LibraryGridView: View {
         .onChange(of: configuration, initial: true) { _, new in
             if model.configuration != new { model.configuration = new }
         }
-        .task { await load() }
+        .task(id: LibraryArrangementKey(sort: sort, filter: filter)) { await arrange() }
     }
 
     private var etagere: some View {
@@ -78,6 +101,10 @@ struct LibraryGridView: View {
             .onDisappear { shell.contentHoldsFocus = false }
             #if os(tvOS)
             .onChange(of: isFocused) { _, focused in shell.contentHoldsFocus = focused }
+            .modifier(LibraryArrangementDialogs(choosesSort: $choosesSort, choosesFilter: $choosesFilter,
+                                                filter: $filter, sort: sort) { option in
+                views.setSort(option, for: location.source)
+            })
             #endif
     }
 
@@ -94,8 +121,12 @@ struct LibraryGridView: View {
         plainEtagere.etagereContextMenu { card in
             playActions(for: card)
             EtagereAction.divider
+            arrangementActions
+            EtagereAction.divider
             viewActions
         } emptyShelf: { _ in
+            arrangementActions
+            EtagereAction.divider
             viewActions
         }
         #else
@@ -118,6 +149,18 @@ struct LibraryGridView: View {
         }
     }
 
+    #if os(tvOS)
+    /// Apple TV's sort and filter choosers, each naming its current choice.
+    @EtagereActionBuilder private var arrangementActions: [EtagereAction] {
+        if hasVideos {
+            EtagereAction(String(localized: "Sort: \(String(localized: sort.label))"),
+                          systemImage: "arrow.up.arrow.down") { choosesSort = true }
+            EtagereAction(String(localized: "Show: \(String(localized: filter.label))"),
+                          systemImage: "line.3.horizontal.decrease") { choosesFilter = true }
+        }
+    }
+    #endif
+
     /// "Switch to Menu View" and Cancel (Apple TV).
     @EtagereActionBuilder private var viewActions: [EtagereAction] {
         let style = LibraryViewStyle.grid
@@ -135,42 +178,40 @@ struct LibraryGridView: View {
 
     // MARK: - Loading
 
-    private func load() async {
+    /// Reads the folder, all of it when sorted or filtered (an order or a filter over part of it would mislead),
+    /// and lays out its shelves.
+    private func arrange() async {
+        if contents == nil || (readsEverything && contents?.isComplete == false) {
+            await load(complete: readsEverything)
+        }
+        rebuild()
+    }
+
+    private func load(complete: Bool) async {
         failure = nil
         guard let source = registry.librarySource(location.source) else {
             failure = String(localized: "This server was removed.")
             return
         }
         do {
-            let children = try await source.children(of: location.parent,
-                                                      page: PageRequest(limit: LibraryFolderView.pageSize)).items
-            let folders = children.filter(\.opensInPlace)
-            let contents = await Self.contents(of: folders, in: source)
-            let built = LibraryGridShelves(location: location, videos: children.filter { !$0.opensInPlace },
-                                           folders: folders, contents: contents)
-            items = built.items
-            model.replaceShelves(built.shelves)
-            isLoaded = true
+            contents = try await LibraryGridContents.read(location.parent, in: source, complete: complete)
+        } catch is CancellationError {
+            return
         } catch {
             await registry.updateStatuses()
             failure = LibraryStarter.message(for: error, status: registry.status(of: location.source))
         }
     }
 
-    /// Each folder's first entries, read side by side; nil for a folder that couldn't be read.
-    private static func contents(of folders: [MediaItem],
-                                 in source: any LibraryServerSource) async -> [MediaItemID: Page<MediaItem>?] {
-        await withTaskGroup(of: (MediaItemID, Page<MediaItem>?).self) { group in
-            for folder in folders {
-                group.addTask {
-                    (folder.id, try? await source.children(of: folder.id,
-                                                           page: PageRequest(limit: LibraryGridShelves.shelfLimit)))
-                }
-            }
-            var pages: [MediaItemID: Page<MediaItem>?] = [:]
-            for await (id, page) in group { pages[id] = page }
-            return pages
-        }
+    private func rebuild() {
+        guard let contents else { return }
+        let built = LibraryGridShelves(location: location, videos: contents.videos, folders: contents.folders,
+                                       contents: contents.pages, sort: sort, filter: filter,
+                                       progress: resumePositions.progress(of:))
+        items = built.items
+        hasVideos = built.hasVideos
+        model.replaceShelves(built.shelves)
+        isLoaded = true
     }
 
     // MARK: - Actions
@@ -203,54 +244,6 @@ struct LibraryGridView: View {
         #if !os(tvOS)
         if !shell.pillHasFocus { isFocused = true }
         #endif
-    }
-}
-
-/// The shelves of one folder in Grid view, and what each card stands for.
-struct LibraryGridShelves {
-    /// How many entries a folder's shelf shows before its See All card.
-    static let shelfLimit = 40
-    static let videosShelfID = "library.videos"
-
-    private(set) var shelves: [VideoShelf] = []
-    private(set) var items: [VideoCard.ID: MediaItem] = [:]
-
-    /// - Parameters:
-    ///   - videos: the folder's own videos and channels, the first shelf.
-    ///   - folders: its subfolders, a shelf each, in the server's order.
-    ///   - contents: each subfolder's first page; nil (or missing) when it couldn't be read.
-    init(location: LibraryLocation, videos: [MediaItem], folders: [MediaItem],
-         contents: [MediaItemID: Page<MediaItem>?]) {
-        if !videos.isEmpty {
-            shelves.append(VideoShelf(id: Self.videosShelfID, title: location.title, cards: cards(for: videos)))
-        }
-        for folder in folders {
-            let page = contents[folder.id].flatMap(\.self)
-            var cards = cards(for: page?.items ?? [])
-            if page?.next != nil {
-                // The folder itself, as the shelf's last card: it opens the folder with everything in it.
-                var seeAll = folder
-                seeAll.title = String(localized: "See All")
-                seeAll.subtitle = folder.title
-                let card = VideoCard.make(from: seeAll)
-                items[card.id] = folder
-                cards.append(card)
-            }
-            let empty = page == nil ? String(localized: "Couldn't read this from the server.")
-                : String(localized: "Nothing here yet.")
-            shelves.append(VideoShelf(id: folder.cardID, title: folder.title, cards: cards, emptyMessage: empty))
-        }
-    }
-
-    private mutating func cards(for entries: [MediaItem]) -> [VideoCard] {
-        var seen = Set<VideoCard.ID>()
-        return entries.compactMap { item in
-            let card = VideoCard.make(from: item).sizedByArtwork()
-            // A shelf never repeats a card.
-            guard seen.insert(card.id).inserted else { return nil }
-            items[card.id] = item
-            return card
-        }
     }
 }
 

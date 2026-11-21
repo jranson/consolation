@@ -38,6 +38,11 @@ final class ResumeStore {
         points.first { $0.item == item }
     }
 
+    /// How far `item` was watched: the server's progress, or else where playback stopped on this device.
+    func progress(of item: MediaItem) -> PlaybackProgress? {
+        item.progress ?? point(for: item.id)?.progress
+    }
+
     /// Saves where playback is now. Near the end it counts as finished; very early it saves nothing.
     func record(_ item: MediaItemID, position: Duration, duration: Duration?, at date: Date = .now) {
         guard item.channelKey == nil else { return }

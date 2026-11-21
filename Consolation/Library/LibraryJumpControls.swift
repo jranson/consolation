@@ -2,7 +2,7 @@
 //  LibraryJumpControls.swift
 //  Consolation
 //
-//  Menu view's ways around a long folder: a row of quick filters with the sort menu above the list, and a fast-scroll
+//  Ways around a long folder: a row of quick filters with the sort menu above the list or Grid, and a fast-scroll
 //  index along its trailing edge. Touch and the Mac tap or drag the index; Apple TV reaches its row of buttons with a
 //  swipe right, and Select jumps there.
 //
@@ -147,3 +147,40 @@ struct LibrarySectionIndex: View {
     }
     #endif
 }
+
+/// A folder's sort and filter together, which Grid view rearranges its shelves for.
+struct LibraryArrangementKey: Equatable {
+    let sort: LibrarySort
+    let filter: LibraryFilter
+}
+
+#if os(tvOS)
+/// Apple TV's Grid view: the sort and filter choosers its long-press menu opens, as the system's action sheets.
+struct LibraryArrangementDialogs: ViewModifier {
+    @Binding var choosesSort: Bool
+    @Binding var choosesFilter: Bool
+    @Binding var filter: LibraryFilter
+    let sort: LibrarySort
+    let setSort: (LibrarySort) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog("Sort By", isPresented: $choosesSort, titleVisibility: .visible) {
+                ForEach(LibrarySort.allCases) { option in
+                    Button(option.label) { setSort(option) }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Now sorted by \(Text(sort.label)).")
+            }
+            .confirmationDialog("Show", isPresented: $choosesFilter, titleVisibility: .visible) {
+                ForEach(LibraryFilter.allCases) { option in
+                    Button(option.label) { filter = option }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Now showing \(Text(filter.label)).")
+            }
+    }
+}
+#endif

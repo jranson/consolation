@@ -82,6 +82,45 @@ final class TVLibraryTests: TVRemoteTestCase {
             XCTAssertTrue(grid.waitForNonExistence(timeout: 5), "back in Menu view")
         }
     }
+
+    /// Grid view's long press offers the sort and the filter, each naming its choice, and opens a chooser for each.
+    /// The test puts both back (Server Order, All) and the library back in the view it started in.
+    func testGridViewsLongPressSortsAndFilters() throws {
+        launch(["-ConsolationPane", "library"])
+        guard menuHeader.label.contains("Librar") else {
+            throw XCTSkip("no library server on this simulator (\(menuHeader.label))")
+        }
+        guard !focusedIsInPill, !focusedContains("Add Source") else {
+            throw XCTSkip("focus isn't on a library server (\(focusedLabels))")
+        }
+        press(.select)
+        Thread.sleep(forTimeInterval: 2)
+        let startsInGrid = grid.exists
+        if !startsInGrid {
+            XCTAssertTrue(longPressAndChoose("Switch to Grid View"), "Grid view (focused: \(focusedLabels))")
+            XCTAssertTrue(grid.waitForExistence(timeout: 10), "Grid view replaces the list")
+        }
+        defer {
+            if !startsInGrid { _ = longPressAndChoose("Switch to Menu View") }
+        }
+        guard longPressAndChoose("Sort: Server Order", cancelFollows: false) else {
+            throw XCTSkip("the library isn't in Server Order, or has no videos (\(focusedLabels))")
+        }
+        XCTAssertTrue(choose("Name"), "the sort chooser offers Name (focused: \(focusedLabels))")
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertTrue(grid.exists, "still in Grid view")
+        XCTAssertTrue(longPressAndChoose("Sort: Name", cancelFollows: false), "the sort is now Name")
+        XCTAssertTrue(choose("Server Order"), "back to Server Order (focused: \(focusedLabels))")
+        Thread.sleep(forTimeInterval: 2)
+
+        XCTAssertTrue(longPressAndChoose("Show: All", cancelFollows: false), "the filter shows All")
+        XCTAssertTrue(choose("In Progress"), "the filter chooser offers In Progress (focused: \(focusedLabels))")
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertTrue(longPressAndChoose("Show: In Progress", cancelFollows: false), "the filter is In Progress")
+        XCTAssertTrue(choose("All"), "back to All (focused: \(focusedLabels))")
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(grid.exists, "still in Grid view")
+    }
 }
 
 /// A library shown in the sidebar (`-ConsolationTestSidebarLibraries`, this launch only) is its own menu item: it
