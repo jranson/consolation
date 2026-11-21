@@ -76,6 +76,9 @@ struct HomeView: View {
         // Only the region that owns focus is enabled: the pill stays out of reach while the Etagere has focus, so left
         // turns a ring instead of leaving. Back clears it (`ShellModel.focusPill()`).
         .onChange(of: isFocused) { _, focused in shell.contentHoldsFocus = focused }
+        // The shelves reach into the bottom safe area, 20 pt from the screen's edge, as Library's Grid does.
+        .padding(.bottom, 20)
+        .ignoresSafeArea(.container, edges: .bottom)
         #endif
         .sheet(item: $infoCard) { card in
             VideoCardInfoView(card: card)

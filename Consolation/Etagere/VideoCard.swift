@@ -70,6 +70,9 @@ nonisolated struct VideoCard: Identifiable, Hashable, Sendable {
     /// The width / height of `artworkURL`'s image, when its source says (a movie's 2:3 poster). Nil without artwork
     /// or a known size: the card keeps the shelf's default shape.
     let artworkAspectRatio: Double?
+    /// The card is as wide as its artwork's shape at the shelf's height (`cardAspectRatio`). Library Grid sets it;
+    /// Home keeps every card the shelf's shape.
+    private(set) var sizesByArtwork = false
 
     // Declared in the struct body, so Swift does not synthesize an internal memberwise init.
     fileprivate init(id: String, kind: Kind, title: String, subtitle: String?, badge: Badge?, isHD: Bool,
@@ -115,6 +118,13 @@ nonisolated extension VideoCard {
             let kind: Kind = item.id.source == .quickPlay ? .quickPlay : .video
             return card(item, kind: kind, subtitle: item.subtitle, favorite: favorite)
         }
+    }
+
+    /// This card sized by its artwork's shape (a 2:3 poster makes a narrow card), when it has artwork of a known size.
+    func sizedByArtwork() -> VideoCard {
+        var copy = self
+        copy.sizesByArtwork = true
+        return copy
     }
 
     /// The Capture Card card's ID, which no source's item can have (it has no `SourceID` prefix).

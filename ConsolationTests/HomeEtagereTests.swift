@@ -172,5 +172,10 @@ struct HomeEtagereTests {
             .resolved(containerWidth: 1920, isTelevision: true)
         #expect(television.widthClass == .television)
         #expect(television.cardWidth == 288)
+        #expect(television.titleSpacing == 6)
+
+        // Apple TV's Medium fits three shelves to the screen.
+        #expect(HomeCardSize.medium.metrics(containerWidth: 1920, isTelevision: true)
+            == .fitting(shelves: 3, base: .fixed(HomeCardSize.televisionMetrics)))
     }
 }

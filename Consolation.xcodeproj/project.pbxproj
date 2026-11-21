@@ -736,7 +736,7 @@
 			repositoryURL = "https://github.com/centennial-oss/EtagereKit";
 			requirement = {
 				kind = upToNextMinorVersion;
-				minimumVersion = 0.1.0;
+				minimumVersion = 0.2.0;
 			};
 		};
 		C0A5000000000000000000E6 /* XCRemoteSwiftPackageReference "YouTubePlayerKit" */ = {

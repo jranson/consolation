@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/centennial-oss/EtagereKit",
       "state" : {
-        "revision" : "19a767d505e649c2d24bdaef69c557e1513b4372",
-        "version" : "0.1.1"
+        "revision" : "9adccaf1e36efb8f7dea9a19fdd30879e4fd8a73",
+        "version" : "0.2.0"
       }
     },
     {

@@ -38,6 +38,11 @@ nonisolated extension VideoCard: ShelfCardContent {
         return parts.joined(separator: ", ")
     }
 
+    /// Library Grid's cards keep the shelf's heights and take their artwork's width; others keep the shelf's shape.
+    var cardAspectRatio: CGFloat? {
+        sizesByArtwork ? artworkAspectRatio.map { CGFloat($0) } : nil
+    }
+
     @MainActor
     func makeFace(context: ShelfCardContext) -> some View {
         VideoCardFace(card: self, size: context.faceSize)

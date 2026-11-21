@@ -34,14 +34,14 @@ struct LibraryGridView: View {
     @State private var items: [VideoCard.ID: MediaItem] = [:]
     @State private var isLoaded = false
     @State private var failure: String?
-    @State private var containerSize: CGSize?
+    @State private var containerWidth: CGFloat?
     @FocusState private var isFocused: Bool
     @Environment(\.shellLayout) private var layout
 
     /// Settings › Home's Etagere choices, fitted to the Grid (`LibraryGridLayout`).
     private var configuration: EtagereConfiguration {
-        LibraryGridLayout.configuration(base: settings.etagereConfiguration(containerWidth: containerSize?.width),
-                                        size: containerSize, isTelevision: layout == .television)
+        LibraryGridLayout.configuration(base: settings.etagereConfiguration(containerWidth: containerWidth),
+                                        isTelevision: layout == .television)
     }
 
     var body: some View {
@@ -61,7 +61,7 @@ struct LibraryGridView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { containerSize = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { containerWidth = $0 }
         .onChange(of: configuration, initial: true) { _, new in
             if model.configuration != new { model.configuration = new }
         }
@@ -87,28 +87,44 @@ struct LibraryGridView: View {
             .etagereGamepad(controllers.gamepad, requiresFocus: GameControllers.etagereRequiresFocus)
     }
 
-    /// The long press on a card. Mac, iPad and iPhone: each card's own menu. Apple TV: the Active ShelfCard's
-    /// actions, then a separator, the view switch and Cancel.
-    @ViewBuilder private var etagereWithMenus: some View {
+    /// The long press on a card: its play actions. Apple TV adds a divider, the view switch and Cancel, on an empty
+    /// shelf's placeholder too.
+    private var etagereWithMenus: VideoEtagere {
         #if os(tvOS)
-        plainEtagere.contextMenu {
-            LibraryGridActiveMenu(model: model, items: items, session: session, start: start,
-                                  switchStyle: switchStyle)
+        plainEtagere.etagereContextMenu { card in
+            playActions(for: card)
+            EtagereAction.divider
+            viewActions
+        } emptyShelf: { _ in
+            viewActions
         }
         #else
-        plainEtagere.etagereContextMenu { card in
-            if let item = items[card.id], !item.opensInPlace {
-                if session.isActive {
-                    EtagereAction(String(localized: "Add to Multi-view"), systemImage: "plus.rectangle.on.rectangle") {
-                        start(item, asTile: true)
-                    }
-                    EtagereAction(String(localized: "Play Solo"), systemImage: "play") { start(item, asTile: false) }
-                } else {
-                    EtagereAction(String(localized: "Play"), systemImage: "play") { start(item, asTile: false) }
+        plainEtagere.etagereContextMenu { card in playActions(for: card) }
+        #endif
+    }
+
+    /// While something plays, Add to Multi-view first (Apple TV focuses it), then Play Solo; otherwise Play. None for
+    /// a folder, which opens in place.
+    @EtagereActionBuilder private func playActions(for card: VideoCard) -> [EtagereAction] {
+        if let item = items[card.id], !item.opensInPlace {
+            if session.isActive {
+                EtagereAction(String(localized: "Add to Multi-view"), systemImage: "plus.rectangle.on.rectangle") {
+                    start(item, asTile: true)
                 }
+                EtagereAction(String(localized: "Play Solo"), systemImage: "play") { start(item, asTile: false) }
+            } else {
+                EtagereAction(String(localized: "Play"), systemImage: "play") { start(item, asTile: false) }
             }
         }
-        #endif
+    }
+
+    /// "Switch to Menu View" and Cancel (Apple TV).
+    @EtagereActionBuilder private var viewActions: [EtagereAction] {
+        let style = LibraryViewStyle.grid
+        EtagereAction(String(localized: style.switchTitle), systemImage: style.switchSystemImage) {
+            switchStyle(style.other)
+        }
+        EtagereAction(String(localized: "Cancel"), role: .cancel) {}
     }
 
     @ViewBuilder private var viewItems: some View {
@@ -229,44 +245,11 @@ struct LibraryGridShelves {
     private mutating func cards(for entries: [MediaItem]) -> [VideoCard] {
         var seen = Set<VideoCard.ID>()
         return entries.compactMap { item in
-            let card = VideoCard.make(from: item)
+            let card = VideoCard.make(from: item).sizedByArtwork()
             // A shelf never repeats a card.
             guard seen.insert(card.id).inserted else { return nil }
             items[card.id] = item
             return card
-        }
-    }
-}
-
-/// Reads the Active ShelfCard when the menu is built, so the view doesn't render again on every rotation.
-private struct LibraryGridActiveMenu: View {
-    let model: VideoEtagereModel
-    let items: [VideoCard.ID: MediaItem]
-    let session: PlayerSession
-    let start: (MediaItem, Bool) -> Void
-    let switchStyle: (LibraryViewStyle) -> Void
-
-    var body: some View {
-        if case .card(let card) = model.activation, let item = items[card.id], !item.opensInPlace {
-            LibraryGridPlayActions(item: item, session: session, start: start)
-            Divider()
-        }
-        LibraryViewSwitchItems(style: .grid, switchTo: switchStyle)
-    }
-}
-
-/// While something plays, Add to Multi-view first (Apple TV focuses it), then Play Solo; otherwise Play.
-private struct LibraryGridPlayActions: View {
-    let item: MediaItem
-    let session: PlayerSession
-    let start: (MediaItem, Bool) -> Void
-
-    var body: some View {
-        if session.isActive {
-            Button("Add to Multi-view", systemImage: "plus.rectangle.on.rectangle") { start(item, true) }
-            Button("Play Solo", systemImage: "play") { start(item, false) }
-        } else {
-            Button("Play", systemImage: "play") { start(item, false) }
         }
     }
 }

@@ -5,49 +5,47 @@
 
 import EtagereKit
 import Foundation
+import MediaSourceKit
 import Testing
 @testable import Consolation
 
 @MainActor
 @Suite("Library Grid layout")
 struct LibraryGridLayoutTests {
-    /// The height three shelves take with `metrics`, inside the Etagere's insets.
-    private func heightOfThreeShelves(_ metrics: EtagereResolvedMetrics) -> CGFloat {
-        let ring = metrics.reservedRingHeight(aspectRatio: VideoCard.faceAspectRatio)
-        let shelf = LibraryGridLayout.televisionTitleHeight + LibraryGridLayout.televisionTitleSpacing + ring
-        let inset = (metrics.shelfSpacing * 0.4).rounded() + 4
-        return 3 * shelf + 2 * metrics.shelfSpacing + 2 * inset
-    }
-
     @Test func appleTVFitsThreeShelvesWithSmallerTitles() {
-        // The pane under the collapsed menu's header on a 1080p screen.
-        for height: CGFloat in [820, 864, 900] {
-            let metrics = LibraryGridLayout.televisionMetrics(height: height)
-            #expect(heightOfThreeShelves(metrics) <= height, "three shelves fit in \(height)")
-            #expect(heightOfThreeShelves(metrics) > height - 12, "and fill it")
-            #expect(metrics.titleStyle == .headline)
-            #expect(metrics.widthClass == .television)
-        }
-    }
-
-    @Test func cardsStayBetweenTheirLimits() {
-        let tall = LibraryGridLayout.televisionMetrics(height: 4000)
-        #expect(tall.cardWidth == EtagereResolvedMetrics.starting(.television, containerWidth: 1920).cardWidth)
-        let short = LibraryGridLayout.televisionMetrics(height: 300)
-        #expect(short.cardWidth == LibraryGridLayout.televisionMinimumCardWidth)
+        let configuration = LibraryGridLayout.configuration(base: EtagereConfiguration(), isTelevision: true)
+        #expect(configuration.metrics == .fitting(shelves: 3, base: .fixed(LibraryGridLayout.televisionMetrics)))
+        let metrics = LibraryGridLayout.televisionMetrics
+        #expect(metrics.titleStyle == .callout)
+        #expect(metrics.widthClass == .television)
+        // The pane under the collapsed menu's header on a 1080p screen: the fit fills it with three shelves.
+        let fitted = configuration.metrics.resolved(containerSize: CGSize(width: 1920, height: 864),
+                                                    aspectRatio: VideoCard.faceAspectRatio,
+                                                    cardCrossAlignment: .top, isTelevision: true)
+        #expect(fitted.cardWidth > 200)
+        #expect(fitted.titleStyle == .callout)
     }
 
     @Test func cardsSitAtTheTopOfTheirShelvesEverywhere() {
-        let mac = LibraryGridLayout.configuration(base: EtagereConfiguration(), size: CGSize(width: 1200, height: 800),
-                                                  isTelevision: false)
+        let mac = LibraryGridLayout.configuration(base: EtagereConfiguration(), isTelevision: false)
         #expect(mac.cardCrossAlignment == .top)
         #expect(mac.metrics == .automatic)
-        let television = LibraryGridLayout.configuration(base: EtagereConfiguration(),
-                                                         size: CGSize(width: 1920, height: 864), isTelevision: true)
+        let television = LibraryGridLayout.configuration(base: EtagereConfiguration(), isTelevision: true)
         #expect(television.cardCrossAlignment == .top)
-        #expect(television.metrics == .fixed(LibraryGridLayout.televisionMetrics(height: 864)))
-        // Before the Grid's size is known, Apple TV keeps the starting metrics.
-        let unsized = LibraryGridLayout.configuration(base: EtagereConfiguration(), size: nil, isTelevision: true)
-        #expect(unsized.metrics == .automatic)
+    }
+
+    /// Grid cards take their artwork's shape; Home's keep the shelf's.
+    @Test func gridCardsAreSizedByTheirArtwork() throws {
+        let art = try #require(URL(string: "https://media.example.com/art/poster.webp"))
+        var artwork = Artwork(poster: .remote(art, headerKeys: []))
+        artwork.posterAspectRatio = 500.0 / 750.0
+        let item = MediaItem(id: MediaItemID(source: SourceID(raw: "bullpen:den"), key: "pub:1"),
+                             kind: .movie(year: nil), title: "Coyote", artwork: artwork)
+        let home = VideoCard.make(from: item)
+        #expect(home.cardAspectRatio == nil)
+        #expect(home.sizedByArtwork().cardAspectRatio == CGFloat(500.0 / 750.0))
+        let plain = MediaItem(id: MediaItemID(source: SourceID(raw: "bullpen:den"), key: "pub:2"), kind: .file,
+                              title: "Clip")
+        #expect(VideoCard.make(from: plain).sizedByArtwork().cardAspectRatio == nil)
     }
 }
