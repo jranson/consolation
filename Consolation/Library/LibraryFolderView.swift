@@ -4,6 +4,8 @@
 //
 //  One folder of a library in Menu view: its subfolders open in place, and its videos and channels play. The list
 //  reads the next page as its last row comes on screen, so long folders (hundreds of recordings) load as they scroll.
+//  A folder with videos has quick filters and a sort menu above the list (`LibraryArrangement`); sorted by date or
+//  name, it reads every page, lists in sections and has a fast-scroll index (`LibraryJumpControls.swift`).
 //
 
 import MediaSourceKit
@@ -20,6 +22,8 @@ struct LibraryFolderView: View {
     @Environment(SourceRegistry.self) private var registry
     @Environment(PlayerSession.self) private var session
     @Environment(ShellModel.self) private var shell
+    @Environment(\.libraryPane) private var libraryPane
+    @Environment(LibraryViewPreferences.self) private var views
 
     /// How many entries one read asks for.
     static let pageSize = 100
@@ -30,6 +34,7 @@ struct LibraryFolderView: View {
     @State private var isLoadingMore = false
     @State private var failure: String?
     @State private var playing: MediaItemID?
+    @State private var filter: LibraryFilter = .all
     /// The row with focus, for the multi-view hint.
     @FocusState private var focusedItem: MediaItemID?
 
@@ -55,27 +60,82 @@ struct LibraryFolderView: View {
             }
         }
         .task { await load() }
+        // Sorted or filtered, the folder reads every page: an order or a filter over part of it would mislead.
+        .task(id: readsEverything) { if readsEverything { await loadAll() } }
     }
 
+    private var sort: LibrarySort { views.sort(for: location.source) }
+
+    /// The whole folder is needed: it is sorted by something other than the server's order, or filtered.
+    private var readsEverything: Bool { sort != .server || filter != .all }
+
     private func list(_ items: [MediaItem]) -> some View {
-        List {
-            ForEach(items) { item in
-                LibraryItemRow(item: item, isStarting: playing == item.id) { select(item) }
-                    .focused($focusedItem, equals: item.id)
-                    .contextMenu { itemMenu(for: item) }
-                    .onAppear {
-                        if item.id == items.last?.id { Task { await loadMore() } }
+        let sections = LibraryArrangement.sections(items, sort: sort, filter: filter)
+        let showsControls = items.contains { !$0.opensInPlace }
+        let showsIndex = sort != .server && sections.count > 1
+        return VStack(alignment: .leading, spacing: 8) {
+            if showsControls {
+                LibraryArrangementBar(filter: $filter, sort: sort) { views.setSort($0, for: location.source) }
+            }
+            ScrollViewReader { reader in
+                HStack(spacing: 0) {
+                    sectionedList(sections, of: items)
+                    if showsIndex {
+                        LibrarySectionIndex(sections: sections) { jump(to: $0, with: reader) }
                     }
+                }
+            }
+            .reportsPlayableFocus(focusedItemPlays(in: items), in: libraryPane)
+        }
+        #if os(tvOS)
+        // Focus starts on the first row, under the filters, as it did before they were there.
+        .onAppear {
+            if focusedItem == nil { focusedItem = sections.first?.items.first?.id }
+        }
+        #endif
+    }
+
+    private func sectionedList(_ sections: [LibrarySection], of items: [MediaItem]) -> some View {
+        List {
+            ForEach(sections) { section in
+                Section {
+                    ForEach(section.items) { item in
+                        row(item, isLast: item.id == items.last?.id)
+                    }
+                } header: {
+                    if !section.title.isEmpty { Text(section.title) }
+                }
             }
             if next != nil {
                 ProgressView()
                     .frame(maxWidth: .infinity)
                     .onAppear { Task { await loadMore() } }
             }
+            if sections.isEmpty {
+                Text("Nothing matches this filter.").foregroundStyle(.secondary)
+            }
         }
         .listStyle(.plain)
         .focusLiftRoom()
-        .reportsPlayableFocus(focusedItemPlays(in: items), in: .library)
+    }
+
+    private func row(_ item: MediaItem, isLast: Bool) -> some View {
+        LibraryItemRow(item: item, isStarting: playing == item.id) { select(item) }
+            .id(item.id)
+            .focused($focusedItem, equals: item.id)
+            .contextMenu { itemMenu(for: item) }
+            .onAppear {
+                if isLast { Task { await loadMore() } }
+            }
+    }
+
+    /// The index's jump: the section's first row at the top. Apple TV moves focus there too.
+    private func jump(to section: LibrarySection, with reader: ScrollViewProxy) {
+        guard let first = section.items.first else { return }
+        reader.scrollTo(first.id, anchor: .top)
+        #if os(tvOS)
+        focusedItem = first.id
+        #endif
     }
 
     /// The focused row is a video or channel, not a folder, for the multi-view hint.
@@ -112,6 +172,17 @@ struct LibraryFolderView: View {
             next = page.next
         } catch {
             failure = LibraryStarter.message(for: error, status: registry.status(of: location.source))
+        }
+    }
+
+    /// Reads the rest of the folder, page by page, until the server has no more or a read fails.
+    private func loadAll() async {
+        while next != nil, failure == nil, !Task.isCancelled {
+            if isLoadingMore {
+                try? await Task.sleep(for: .milliseconds(100))
+            } else {
+                await loadMore()
+            }
         }
     }
 

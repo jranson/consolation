@@ -6,6 +6,8 @@
 //  with their own path; Back (Apple TV's Menu, Esc, the Back button) closes the innermost folder before it reaches
 //  the shell, which moves focus to the pill. Each library shows in its own view, Menu or Grid
 //  (`LibraryViewPreferences`): the header's pillbox switches it on the Mac, iPad and iPhone, a long press on Apple TV.
+//  A library shown in the sidebar is the same view with a `root`: it opens straight into that library, and Back at its
+//  top level goes to the menu. Each pane keeps its own folders (`ShellModel.libraryPaths`) while another one shows.
 //
 
 import MediaSourceKit
@@ -18,7 +20,16 @@ struct LibraryLocation: Hashable {
     let title: String
 }
 
+extension EnvironmentValues {
+    /// The pane a library view is in: Library, or a library's own sidebar item. Its rows report focus for that pane
+    /// (the multi-view hint).
+    @Entry var libraryPane: ShellItem = .library
+}
+
 struct LibraryView: View {
+    /// A library shown in the sidebar: the pane opens straight into it. Nil for the Library pane.
+    var root: SourceID?
+
     @Environment(SourceStore.self) private var sources
     @Environment(SourceRegistry.self) private var registry
     @Environment(ShellModel.self) private var shell
@@ -26,12 +37,29 @@ struct LibraryView: View {
     @Environment(\.shellLayout) private var layout
     @FocusState private var focusedRow: String?
 
-    @State private var path: [LibraryLocation] = []
+    /// The pane this view is.
+    private var pane: ShellItem { root.map { .libraryServer($0) } ?? .library }
+
+    /// The folders open in this pane, innermost last; a library's own pane starts at its top level (`rootLocation`).
+    private var path: [LibraryLocation] {
+        get { shell.libraryPaths[pane] ?? [] }
+        nonmutating set { shell.libraryPaths[pane] = newValue }
+    }
+
+    /// A library's own pane: its top level.
+    private var rootLocation: LibraryLocation? {
+        guard let root else { return nil }
+        let name = registry.librarySource(root)?.name ?? String(localized: shell.title(for: pane))
+        return LibraryLocation(source: root, parent: nil, title: name)
+    }
+
+    /// The folder on screen; nil for the Library pane's list of servers.
+    private var location: LibraryLocation? { path.last ?? rootLocation }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if televisionGridTitle == nil { header }
-            if let location = path.last {
+            if let location {
                 folder(location)
             } else {
                 serverList
@@ -44,11 +72,12 @@ struct LibraryView: View {
         .onChange(of: televisionGridTitle, initial: true) { _, title in shell.televisionPaneTitle = title }
         .onDisappear { shell.televisionPaneTitle = nil }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .environment(\.libraryPane, pane)
         #if os(tvOS)
         .onExitCommand(perform: path.isEmpty ? nil : { path.removeLast() })
         #endif
         // The pill handing focus back (Back or Select in it on Apple TV).
-        .onChange(of: shell.contentFocusRequest) { focusedRow = path.isEmpty ? firstRowID : nil }
+        .onChange(of: shell.contentFocusRequest) { focusedRow = location == nil ? firstRowID : nil }
         // A server removed in Settings closes its folders; one added starts in the view chosen last.
         .onChange(of: registry.librarySources.map(\.id), initial: true) { _, ids in
             path.removeAll { !ids.contains($0.source) }
@@ -73,13 +102,14 @@ struct LibraryView: View {
     /// Apple TV in Grid view: the folder's title, shown centered at the top of the screen instead of the pane's own
     /// large title, so the Etagere fits three shelves.
     private var televisionGridTitle: String? {
-        guard layout == .television, let location = path.last, views.style(for: location.source) == .grid
+        guard layout == .television, let location, views.style(for: location.source) == .grid
         else { return nil }
         return location.title
     }
 
+    /// Back in Grid view: closes the folder, or at a library's own top level goes to the menu.
     private func closeFolder() {
-        if !path.isEmpty { path.removeLast() }
+        if path.isEmpty { shell.focusPill() } else { path.removeLast() }
     }
 
     /// Apple TV's Grid reaches into most of the screen's bottom safe area, which would otherwise sit empty under its
@@ -122,7 +152,7 @@ struct LibraryView: View {
                     .labelStyle(.iconOnly)
             }
             #endif
-            Text(path.last?.title ?? String(localized: shell.title(for: .library)))
+            Text(location?.title ?? String(localized: shell.title(for: .library)))
                 .font(.largeTitle.bold())
                 .lineLimit(1)
         }
@@ -133,7 +163,7 @@ struct LibraryView: View {
         #if os(tvOS)
         nil
         #else
-        guard let source = path.last?.source else { return nil }
+        guard let source = location?.source else { return nil }
         return LibraryViewPill(style: views.style(for: source)) { views.set($0, for: source) }
         #endif
     }

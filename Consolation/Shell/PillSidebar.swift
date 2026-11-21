@@ -30,6 +30,8 @@ struct PillSidebar<Item: PillItem>: View {
     @Binding var selection: Item
     /// Each item's name (the host may vary it, e.g. a plural).
     var title: (Item) -> LocalizedStringResource = \.title
+    /// Each item's icon (the host may vary it, e.g. a library's own letter).
+    var image: (Item) -> String = \.systemImage
     var axis: Axis = .vertical
     var badged: Set<Item> = []
     /// tvOS: which pill item has focus (the host moves focus here on Back). Selection follows focus.
@@ -89,7 +91,7 @@ struct PillSidebar<Item: PillItem>: View {
             }
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: item.systemImage)
+                Image(systemName: image(item))
                     .font(.system(size: shellLayout.pillIconSize, weight: .medium))
                     .frame(width: shellLayout.pillButtonSize, height: shellLayout.pillButtonSize)
                 if showsTitles {

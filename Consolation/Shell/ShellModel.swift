@@ -8,6 +8,7 @@
 
 import Foundation
 import Observation
+import SwiftUI
 
 @Observable
 final class ShellModel {
@@ -59,6 +60,9 @@ final class ShellModel {
     /// Apple TV: a title the pane shows centered at the top of the screen, level with the collapsed menu's header,
     /// instead of its own large title (Library's Grid view, which leaves its Etagere the room). The pane clears it.
     var televisionPaneTitle: String?
+    /// The folders open in Library and in each library's own item, innermost last. Kept while another pane shows, so
+    /// coming back finds the same folder.
+    var libraryPaths: [ShellItem: [LibraryLocation]] = [:]
     /// The pane whose focus is on something that would play, for Apple TV's multi-view hint (MultiViewHint.swift).
     var playableFocusPane: ShellItem?
 
@@ -133,6 +137,21 @@ final class ShellModel {
         let items = visibleItems
         guard !items.contains(selection) else { return }
         selection = selection == .nowPlaying && items.contains(lastBrowsePane) ? lastBrowsePane : .home
+    }
+
+    /// An item's icon in the menu: a library item's own (`SidebarLibrary.systemImage`).
+    func systemImage(for item: ShellItem) -> String {
+        settings.content.systemImage(for: item)
+    }
+
+    /// An item's ⌘ shortcut: the fixed panes' own, and ⌘7–⌘9 for the first three libraries in the sidebar.
+    func shortcutKey(for item: ShellItem) -> KeyEquivalent? {
+        if let key = item.shortcutKey { return key }
+        let libraries = visibleItems.filter { $0.librarySource != nil }
+        guard let index = libraries.firstIndex(of: item), index < ShellItem.libraryShortcutKeys.count else {
+            return nil
+        }
+        return ShellItem.libraryShortcutKeys[index]
     }
 
     func setHidden(_ item: ShellItem, _ hidden: Bool) {

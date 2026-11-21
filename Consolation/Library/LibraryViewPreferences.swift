@@ -3,7 +3,8 @@
 //  Consolation
 //
 //  How each library shows its folders: Menu (a list) or Grid (an Etagere, one shelf per folder). Each library keeps
-//  its own choice on this device, and a library added later starts with the style chosen last.
+//  its own choice on this device, and a library added later starts with the style chosen last. Each library also
+//  keeps the order its folders list in, in Menu view (`LibrarySort`).
 //
 
 import Foundation
@@ -42,11 +43,14 @@ final class LibraryViewPreferences {
     static let stylesKey = AppIdentifier.scoped("library.viewStyles")
     static let lastStyleKey = AppIdentifier.scoped("library.lastViewStyle")
     static let defaultStyle: LibraryViewStyle = .menu
+    static let sortsKey = AppIdentifier.scoped("library.sorts")
 
     /// Each library's style, by `SourceID.raw`.
     private(set) var styles: [String: LibraryViewStyle]
     /// The style chosen most recently, in any library: a new library starts with it.
     private(set) var lastChosen: LibraryViewStyle
+    /// Each library's order in Menu view, by `SourceID.raw`; Server Order without one.
+    private(set) var sorts: [String: LibrarySort]
     @ObservationIgnored private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -55,6 +59,19 @@ final class LibraryViewPreferences {
         styles = saved.compactMapValues(LibraryViewStyle.init(rawValue:))
         lastChosen = defaults.string(forKey: Self.lastStyleKey).flatMap(LibraryViewStyle.init(rawValue:))
             ?? Self.defaultStyle
+        let savedSorts = defaults.dictionary(forKey: Self.sortsKey) as? [String: String] ?? [:]
+        sorts = savedSorts.compactMapValues(LibrarySort.init(rawValue:))
+    }
+
+    func sort(for source: SourceID) -> LibrarySort {
+        sorts[source.raw] ?? .server
+    }
+
+    /// Every folder of `source` lists in `sort` from now on, on this device.
+    func setSort(_ sort: LibrarySort, for source: SourceID) {
+        guard sorts[source.raw] != sort else { return }
+        sorts[source.raw] = sort
+        defaults.set(sorts.mapValues(\.rawValue), forKey: Self.sortsKey)
     }
 
     func style(for source: SourceID) -> LibraryViewStyle {

@@ -259,9 +259,10 @@ private struct LibraryGridPlayableFocus: View {
     let model: VideoEtagereModel
     let items: [VideoCard.ID: MediaItem]
     let isFocused: Bool
+    @Environment(\.libraryPane) private var libraryPane
 
     var body: some View {
-        Color.clear.reportsPlayableFocus(isFocused && activeCardPlays, in: .library)
+        Color.clear.reportsPlayableFocus(isFocused && activeCardPlays, in: libraryPane)
     }
 
     private var activeCardPlays: Bool {

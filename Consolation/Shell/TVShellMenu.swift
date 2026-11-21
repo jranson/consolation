@@ -15,6 +15,7 @@ import SwiftUI
 struct TVMenuHeader<Item: PillItem>: View {
     let selection: Item
     var title: LocalizedStringResource?
+    var systemImage: String?
 
     var body: some View {
         HStack(spacing: 10) {
@@ -24,7 +25,7 @@ struct TVMenuHeader<Item: PillItem>: View {
             Label {
                 Text(title ?? selection.title).font(.body.weight(.semibold))
             } icon: {
-                Image(systemName: selection.systemImage)
+                Image(systemName: systemImage ?? selection.systemImage)
             }
             .padding(.horizontal, 22)
             .padding(.vertical, 12)
@@ -43,6 +44,8 @@ struct TVMenu<Item: PillItem>: View {
     let selection: Item
     /// Each item's name (the host may vary it, e.g. a plural).
     var title: (Item) -> LocalizedStringResource = \.title
+    /// Each item's icon (the host may vary it, e.g. a library's own letter).
+    var image: (Item) -> String = \.systemImage
     var badged: Set<Item> = []
     let focus: FocusState<Item?>.Binding
     /// Select on an item: the host switches to it and closes the menu.
@@ -63,7 +66,7 @@ struct TVMenu<Item: PillItem>: View {
                 Button {
                     onChoose(item)
                 } label: {
-                    TVMenuRow(item: item, title: title(item), isSelected: item == selection,
+                    TVMenuRow(systemImage: image(item), title: title(item), isSelected: item == selection,
                               isBadged: badged.contains(item))
                 }
                 .buttonStyle(TVMenuItemStyle())
@@ -88,8 +91,8 @@ struct TVMenuClock: View {
     }
 }
 
-private struct TVMenuRow<Item: PillItem>: View {
-    let item: Item
+private struct TVMenuRow: View {
+    let systemImage: String
     let title: LocalizedStringResource
     let isSelected: Bool
     let isBadged: Bool
@@ -97,7 +100,7 @@ private struct TVMenuRow<Item: PillItem>: View {
     var body: some View {
         // Apple Music's sizes: body text, a small icon.
         HStack(spacing: 16) {
-            Image(systemName: item.systemImage)
+            Image(systemName: systemImage)
                 .font(.system(size: 24, weight: .medium))
                 .frame(width: 34)
             Text(title)

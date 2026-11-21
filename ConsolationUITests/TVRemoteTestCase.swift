@@ -102,6 +102,24 @@ class TVRemoteTestCase: XCTestCase {
         return true
     }
 
+    /// Long-presses Select and picks `title` in the menu that opens, moving down to it (never pressing Select on
+    /// Play or Add to Multi-view, which would play), and checks Cancel follows it. Menu items show to XCTest only
+    /// through focus. Returns whether `title` was there.
+    func longPressAndChoose(_ title: String) -> Bool {
+        remote.press(.select, forDuration: 1.5)
+        Self.settle()
+        for _ in 0..<5 where !focusedShows(title) {
+            press(.down)
+        }
+        guard focusedShows(title) else { return false }
+        press(.down)
+        XCTAssertTrue(focusedShows("Cancel"), "Cancel follows the view switch (focused: \(focusedLabels))")
+        press(.up)
+        guard focusedShows(title) else { return false }
+        press(.select)
+        return true
+    }
+
     // MARK: - Focus
 
     /// The identifier of the element with focus ("" when it has none).

@@ -49,24 +49,6 @@ final class TVLibraryTests: TVRemoteTestCase {
 
     private var grid: XCUIElement { app.descendants(matching: .any)["library.grid"] }
 
-    /// Long-presses Select and picks `title` in the menu that opens, moving down to it (never pressing Select on
-    /// Play or Add to Multi-view, which would play), and checks Cancel follows it. Menu items show to XCTest only
-    /// through focus. Returns whether `title` was there.
-    private func longPressAndChoose(_ title: String) -> Bool {
-        remote.press(.select, forDuration: 1.5)
-        Self.settle()
-        for _ in 0..<5 where !focusedShows(title) {
-            press(.down)
-        }
-        guard focusedShows(title) else { return false }
-        press(.down)
-        XCTAssertTrue(focusedShows("Cancel"), "Cancel follows the view switch (focused: \(focusedLabels))")
-        press(.up)
-        guard focusedShows(title) else { return false }
-        press(.select)
-        return true
-    }
-
     /// A long press switches the library between Menu and Grid view and keeps the folder open; the library keeps
     /// its view. The test switches back, so the simulator's library ends in the view it started in.
     func testALongPressSwitchesBetweenMenuAndGridView() throws {
@@ -99,5 +81,51 @@ final class TVLibraryTests: TVRemoteTestCase {
         } else {
             XCTAssertTrue(grid.waitForNonExistence(timeout: 5), "back in Menu view")
         }
+    }
+}
+
+/// A library shown in the sidebar (`-ConsolationTestSidebarLibraries`, this launch only) is its own menu item: it
+/// opens straight into the library, Back closes a folder inside it, and Back at its top level opens the menu.
+@MainActor
+final class TVSidebarLibraryTests: TVRemoteTestCase {
+    func testALibrarysOwnItemOpensIntoItAndBackWorks() throws {
+        launch(["-ConsolationPane", "home", "-ConsolationTestSidebarLibraries", "YES"])
+        press(.menu)
+        XCTAssertTrue(waitForPillFocus(), "Back opens the menu")
+        let isLibraryItem = NSPredicate(format: "identifier BEGINSWITH 'pill.library:'")
+        let item = app.descendants(matching: .any).matching(isLibraryItem).firstMatch
+        guard item.exists else { throw XCTSkip("no library server on this simulator") }
+        let name = item.label
+        for _ in 0..<8 where focusedID != item.identifier { press(.down) }
+        assertFocus(item.identifier, "the library's own item follows Library in the menu")
+        press(.select)
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(menuHeader.label.contains(name), "the header names the library (\(menuHeader.label))")
+        XCTAssertFalse(focusedIsInPill, "focus moved into the library")
+        // Select in Grid view could play: switch to Menu view for the test, and back at the end.
+        let startsInGrid = app.descendants(matching: .any)["library.grid"].exists
+        if startsInGrid {
+            XCTAssertTrue(longPressAndChoose("Switch to Menu View"), "Menu view (focused: \(focusedLabels))")
+            Thread.sleep(forTimeInterval: 2)
+        }
+        defer {
+            if startsInGrid {
+                _ = longPressAndChoose("Switch to Grid View")
+            }
+        }
+        // The library's top level lists its folders: Select opens the focused one, Back closes it.
+        let folder = focusedLabels.first ?? ""
+        press(.select)
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertNotEqual(focusedLabels.first ?? "", folder, "the folder opened")
+        press(.menu)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(focusedIsInPill, "Back closes the folder first")
+        XCTAssertTrue(focusedLabels.contains(folder), "back at the library's top level (\(focusedLabels))")
+        press(.menu)
+        XCTAssertTrue(waitForPillFocus(), "Back at the top level opens the menu")
+        assertFocus(item.identifier, "on the library's own item")
+        press(.select)
+        Thread.sleep(forTimeInterval: 2)
     }
 }

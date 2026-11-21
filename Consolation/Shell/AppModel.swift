@@ -79,7 +79,9 @@ final class AppModel {
         pillSettings.readContent = { [sources, session, hostedVideos] in
             ShellContent(tunerCount: sources.hdHomeRuns.count,
                          libraryCount: sources.bullpens.count + sources.plexServers.count,
-                         isPlaying: session.isActive || hostedVideos.isActive)
+                         isPlaying: session.isActive || hostedVideos.isActive,
+                         libraries: sources.bullpens.map { SidebarLibrary(id: $0.sourceID, name: $0.name) }
+                            + sources.plexServers.map { SidebarLibrary(id: $0.sourceID, name: $0.name) })
         }
     }
 

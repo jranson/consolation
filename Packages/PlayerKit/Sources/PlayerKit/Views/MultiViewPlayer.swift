@@ -180,7 +180,7 @@ private struct MultiViewTileSurface<Item: Hashable & Sendable>: View {
     }
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack(alignment: .bottomTrailing) {
             PlaybackSurface(view: tile.engine.displayView, cornerRadius: placement.cornerRadius, onReady: onReady)
             shape
                 .fill(.black)
@@ -191,18 +191,62 @@ private struct MultiViewTileSurface<Item: Hashable & Sendable>: View {
                     .strokeBorder(.white, lineWidth: metrics.focusRingWidth)
                     .allowsHitTesting(false)
             }
-            if context.isAudible, context.mode.isGrid, context.presentation == .full {
-                Image(systemName: "speaker.wave.2.fill")
-                    .font(.caption.bold())
-                    .foregroundStyle(.white)
-                    .padding(6)
-                    .background(.black.opacity(0.55), in: .circle)
-                    .padding(8)
-                    .accessibilityLabel("Audio")
-                    .allowsHitTesting(false)
+            if let badge = AudioBadge(context: context, isMuted: tile.engine.isMuted) {
+                AudioBadgeView(badge: badge, tileHeight: placement.frame.height)
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The audio badge in a tile's lower right corner. In the grid, the tile that sounds shows a speaker, or a crossed-out
+/// speaker while the user muted it. The tile in front, and a single stream, show only the muted speaker.
+enum AudioBadge: Equatable {
+    case sounding
+    case muted
+
+    init?(context: TileOverlayContext, isMuted: Bool) {
+        guard context.presentation == .full else { return nil }
+        if context.mode.isGrid {
+            guard context.isAudible else { return nil }
+            self = isMuted ? .muted : .sounding
+        } else if isMuted, context.mode.isSingle || context.placement.isForeground {
+            self = .muted
+        } else {
+            return nil
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .sounding: "speaker.wave.2.fill"
+        case .muted: "speaker.slash.fill"
+        }
+    }
+
+    var label: LocalizedStringResource {
+        switch self {
+        case .sounding: "Audio"
+        case .muted: "Muted"
+        }
+    }
+}
+
+/// The badge itself, sized and inset from the tile's corner in proportion to the tile.
+private struct AudioBadgeView: View {
+    let badge: AudioBadge
+    let tileHeight: CGFloat
+
+    var body: some View {
+        Image(systemName: badge.systemImage)
+            .font(.system(size: min(max(tileHeight * 0.035, 12), 28), weight: .bold))
+            .foregroundStyle(.white)
+            .padding(min(max(tileHeight * 0.012, 6), 12))
+            .background(.black.opacity(0.55), in: .circle)
+            .padding(min(max(tileHeight * 0.04, 8), 56))
+            .accessibilityLabel(Text(badge.label))
+            .accessibilityIdentifier("tile.audio.\(badge)")
+            .allowsHitTesting(false)
     }
 }
 

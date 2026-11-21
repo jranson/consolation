@@ -34,6 +34,13 @@ struct ShellCommands: Commands {
                         .disabled(!(shell?.visibleItems.contains(item) ?? false))
                 }
             }
+            // The libraries shown in the sidebar: ⌘7–⌘9 for the first three.
+            ForEach(shell?.visibleItems.filter { $0.librarySource != nil } ?? []) { item in
+                if let shell, let key = shell.shortcutKey(for: item) {
+                    Button { shell.selection = item } label: { Text(shell.title(for: item)) }
+                        .keyboardShortcut(key, modifiers: .command)
+                }
+            }
         }
         CommandMenu("Playback") {
             Button("Play/Pause") { session.togglePause() }

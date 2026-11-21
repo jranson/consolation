@@ -36,6 +36,7 @@ struct LibraryServersSettingsSection: View {
                     Spacer()
                     Button("Remove", role: .destructive) { sources.remove(config) }
                 }
+                SidebarLibrarySettingsRows(source: config.sourceID)
             }
             HStack {
                 TextField("Add Bullpen server (name, IP address or URL)", text: $address)
@@ -63,7 +64,8 @@ struct LibraryServersSettingsSection: View {
             Text("Library Servers")
         } footer: {
             Text("""
-                Bullpen and Plex servers share their recordings, library and live channels. \(AppIdentifier.name) \
+                Bullpen and Plex servers share their recordings, library and live channels. Show in Sidebar gives a \
+                library its own item in the sidebar, after Library. \(AppIdentifier.name) \
                 connects only to the servers you add here, on this network. A Plex token is kept in the Keychain; \
                 find yours in Plex Web: open an item, then ⋯ › Get Info › View XML.
                 """)

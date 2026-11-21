@@ -5,6 +5,7 @@
 //  The pill on the leading edge, the selected pane, and the mini player while something plays elsewhere.
 //
 
+import MediaSourceKit
 import PlaybackKit
 import SwiftUI
 #if os(macOS)
@@ -171,6 +172,7 @@ struct RootView: View {
             #else
             if showsPill {
                 PillSidebar(items: shell.visibleItems, selection: $shell.selection, title: shell.title(for:),
+                            image: shell.systemImage(for:),
                             axis: layout == .compact ? .horizontal : .vertical,
                             badged: isPlaying ? [.nowPlaying] : [], focus: pillFocusBinding,
                             showsFocusRing: pillShowsFocusRing)
@@ -227,6 +229,7 @@ struct RootView: View {
         case .liveTV: LiveTVView()
         case .quickPlay: QuickPlayView()
         case .library: LibraryView()
+        case .libraryServer(let source): LibraryView(root: source).id(shell.selection)
         case .nowPlaying: nowPlayingPane
         case .captureCard: captureCardPane
         case .settings: SettingsView()

@@ -36,6 +36,7 @@ struct PlexServerSettingsRows: View {
                 Spacer()
                 Button("Remove", role: .destructive) { remove(config) }
             }
+            SidebarLibrarySettingsRows(source: config.sourceID)
         }
         TextField("Add Plex server (IP address or name)", text: $address)
             .autocorrectionDisabled()

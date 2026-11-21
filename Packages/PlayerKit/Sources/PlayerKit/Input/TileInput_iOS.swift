@@ -3,8 +3,8 @@
 //  PlayerKit
 //
 //  Touch input for multi-view on iPhone and iPad: a tap brings a grid tile forward (or shows the controls in front); a
-//  swipe left or right on the front tile brings the next or previous one forward; a swipe down or a pinch in on it
-//  returns to the grid; a long press opens the arrangement panel. A hardware keyboard works as on the Mac
+//  swipe left or right on the front tile brings the next or previous one forward; a swipe up or a pinch in on it
+//  returns to the grid, like Up on the Siri Remote and the keyboard (down is left free); a long press opens the arrangement panel. A hardware keyboard works as on the Mac
 //  (`TileKeyboardInput`).
 //
 
@@ -30,7 +30,7 @@ private struct TouchTileInput<Item: Hashable & Sendable>: ViewModifier {
     let isForeground: Bool
     let handlers: MultiViewInputHandlers
 
-    /// A swipe this far (points) on the front tile: down returns to the grid, left and right change the tile.
+    /// A swipe this far (points) on the front tile: up returns to the grid, left and right change the tile.
     private static var swipeDistance: CGFloat { 60 }
     /// A pinch to this scale or smaller on the front tile returns to the grid.
     private static var pinchScale: CGFloat { 0.85 }
@@ -49,11 +49,11 @@ private struct TouchTileInput<Item: Hashable & Sendable>: ViewModifier {
             .gesture(
                 DragGesture(minimumDistance: 24).onEnded { value in
                     guard isActive, isForeground else { return }
-                    let drop = value.translation.height
+                    let rise = -value.translation.height
                     let slide = value.translation.width
-                    if abs(slide) > Self.swipeDistance, abs(slide) > abs(drop) {
+                    if abs(slide) > Self.swipeDistance, abs(slide) > abs(rise) {
                         session.cycleForeground(forward: slide < 0)
-                    } else if drop > Self.swipeDistance, drop > abs(slide) {
+                    } else if rise > Self.swipeDistance, rise > abs(slide) {
                         _ = session.back()
                     }
                 },

@@ -4,7 +4,10 @@
 //
 //  The grid: a near-square grid of 16:9 cells, centered and letterboxed, with columns = ⌈√n⌉ and rows = ⌈n / columns⌉;
 //  two tiles sit side by side, or stacked when that gives bigger cells (a portrait or narrow container). A short last
-//  row is centered. The foreground frame is the container inset by 5% (at least 24 pt) on every side, fitted to 16:9.
+//  row is centered. With a `sizingSpacing` wider than the gaps, the grid keeps the height the wider gaps give it and
+//  its cells grow into the narrower gaps (wider too, by at most half the padding past each side). The foreground frame
+//  is the container inset by 5% (at least 24 pt) on every side, fitted to 16:9, then scaled by `foregroundScale`
+//  without coming closer than `minimumForegroundInset` to any edge.
 //  Neighbors come from the cell frames, with no wrap at the edges.
 //
 
@@ -32,16 +35,21 @@ nonisolated public enum MultiViewGeometry {
     public static func cellFrames(count: Int, in container: CGSize, metrics: MultiViewMetrics) -> [CGRect] {
         let area = CGRect(origin: .zero, size: container).insetBy(dx: metrics.padding, dy: metrics.padding)
         return cellFrames(count: count, shape: shape(count: count, container: container), in: area,
-                          spacing: metrics.spacing)
+                          spacing: metrics.spacing, sizingSpacing: metrics.sizingSpacing,
+                          widthAllowance: metrics.padding / 2)
     }
 
     /// The cells for `count` tiles in `shape`, centered in `area`.
-    public static func cellFrames(count: Int, shape: GridShape, in area: CGRect, spacing: CGFloat) -> [CGRect] {
+    /// - Parameters:
+    ///   - sizingSpacing: the gap the grid's height is worked out with; nil for `spacing`.
+    ///   - widthAllowance: how far past each side of `area` cells grown into narrower gaps may reach.
+    public static func cellFrames(count: Int, shape: GridShape, in area: CGRect, spacing: CGFloat,
+                                  sizingSpacing: CGFloat? = nil, widthAllowance: CGFloat = 0) -> [CGRect] {
         guard count > 0, area.width > 0, area.height > 0 else {
             return Array(repeating: .zero, count: max(count, 0))
         }
-        let width = cellWidth(columns: shape.columns, rows: shape.rows, in: area.size, spacing: spacing)
-        let height = width / cellAspect
+        let (width, height) = cellSize(shape: shape, in: area.size, spacing: spacing,
+                                       sizingSpacing: sizingSpacing ?? spacing, widthAllowance: widthAllowance)
         let gridHeight = height * CGFloat(shape.rows) + spacing * CGFloat(shape.rows - 1)
         let top = area.midY - gridHeight / 2
         return (0..<count).map { index in
@@ -55,13 +63,35 @@ nonisolated public enum MultiViewGeometry {
         }
     }
 
-    /// The tile brought forward: the container inset by 5% (at least 24 pt) on every side, fitted to 16:9.
+    /// A cell's size: the cells that fill the grid's height with `sizingSpacing` gaps, regrown into `spacing` gaps
+    /// in the same height, and narrowed again if a row would reach more than `widthAllowance` past either side.
+    private static func cellSize(shape: GridShape, in size: CGSize, spacing: CGFloat, sizingSpacing: CGFloat,
+                                 widthAllowance: CGFloat) -> (width: CGFloat, height: CGFloat) {
+        let sized = cellWidth(columns: shape.columns, rows: shape.rows, in: size, spacing: sizingSpacing)
+        guard sizingSpacing != spacing else { return (sized, sized / cellAspect) }
+        let rows = CGFloat(shape.rows)
+        let gridHeight = sized / cellAspect * rows + sizingSpacing * (rows - 1)
+        var height = max((gridHeight - spacing * (rows - 1)) / rows, 0)
+        let columns = CGFloat(shape.columns)
+        let widest = max((size.width + 2 * max(widthAllowance, 0) - spacing * (columns - 1)) / columns, 0)
+        if height * cellAspect > widest { height = widest / cellAspect }
+        return (height * cellAspect, height)
+    }
+
+    /// The tile brought forward: the container inset by 5% (at least 24 pt) on every side, fitted to 16:9, then
+    /// scaled by `foregroundScale` about its center while staying `minimumForegroundInset` inside the container.
     public static func foregroundFrame(in container: CGSize, metrics: MultiViewMetrics) -> CGRect {
         let insetX = max(container.width * metrics.foregroundInsetFraction, metrics.minimumForegroundInset)
         let insetY = max(container.height * metrics.foregroundInsetFraction, metrics.minimumForegroundInset)
         let area = CGRect(origin: .zero, size: container).insetBy(dx: insetX, dy: insetY)
         guard area.width > 0, area.height > 0 else { return .zero }
-        return aspectFit(cellAspect, in: area)
+        let fitted = aspectFit(cellAspect, in: area)
+        guard metrics.foregroundScale > 1 else { return fitted }
+        let scaled = fitted.insetBy(dx: -fitted.width * (metrics.foregroundScale - 1) / 2,
+                                    dy: -fitted.height * (metrics.foregroundScale - 1) / 2)
+        let limit = CGRect(origin: .zero, size: container)
+            .insetBy(dx: metrics.minimumForegroundInset, dy: metrics.minimumForegroundInset)
+        return aspectFit(cellAspect, in: scaled.intersection(limit))
     }
 
     /// The largest rect of `aspect` (width / height) centered in `rect`.

@@ -42,6 +42,7 @@ extension RootView {
                     .allowsHitTesting(false)
                     .transition(.opacity)
                 TVMenu(items: shell.visibleItems, selection: shell.selection, title: shell.title(for:),
+                       image: shell.systemImage(for:),
                        badged: session.isActive ? [.nowPlaying] : [], focus: $pillFocus, onChoose: choose)
                     .padding(.leading, Self.tvPillInset)
                     .focusSection()
@@ -56,7 +57,8 @@ extension RootView {
                     .transition(.asymmetric(insertion: .opacity, removal: .identity))
             } else if !inPlayer {
                 ZStack {
-                    TVMenuHeader(selection: shell.selection, title: shell.title(for: shell.selection))
+                    TVMenuHeader(selection: shell.selection, title: shell.title(for: shell.selection),
+                                 systemImage: shell.systemImage(for: shell.selection))
                         .padding(.leading, Self.tvPillInset)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if let title = shell.televisionPaneTitle {
@@ -123,7 +125,7 @@ extension RootView {
     func paneTakesFocus(_ item: ShellItem) -> Bool {
         switch item {
         // Apple TV has no Capture Card pane; it shows Home if ever selected.
-        case .home, .quickPlay, .library, .settings, .captureCard: true
+        case .home, .quickPlay, .library, .libraryServer, .settings, .captureCard: true
         case .liveTV: !liveTV.visibleChannels.isEmpty
         case .nowPlaying: session.isActive
         }
