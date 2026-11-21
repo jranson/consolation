@@ -67,6 +67,8 @@ public nonisolated struct BullpenChannel: Hashable, Sendable, Decodable {
     public var callSign: String?
     public var isHidden: Bool
     public var links: [Link]
+    /// `onNow` and `upNext`, when the server has guide data for the channel.
+    public var guide: ChannelGuide?
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: JSONKey.self)
@@ -81,6 +83,24 @@ public nonisolated struct BullpenChannel: Hashable, Sendable, Decodable {
         callSign = container.string("callSign")
         isHidden = container.bool("hidden") ?? false
         links = container.array("links", of: Link.self)
+        guide = ChannelGuide(onNow: container.nested("onNow").flatMap(Self.programme),
+                             upNext: container.nested("upNext").flatMap(Self.programme)).nilIfEmpty
+    }
+
+    /// A schema.org `BroadcastEvent`: its times, and the title of what it broadcasts (`workPerformed`), with the
+    /// series' name first. Nil without both times or any title, or when it ends before it starts.
+    static func programme(_ event: KeyedDecodingContainer<JSONKey>) -> ChannelGuide.Programme? {
+        guard let start = event.date("startDate"), let end = event.date("endDate"), end > start else { return nil }
+        let work = event.nested("workPerformed")
+        let name = work?.string("name").flatMap(Self.nonEmpty)
+        let series = work?.nested("partOfSeries")?.string("name").flatMap(Self.nonEmpty)
+        guard let title = series ?? name ?? event.string("name").flatMap(Self.nonEmpty) else { return nil }
+        return ChannelGuide.Programme(title: title, episodeTitle: series == nil ? nil : name, start: start, end: end)
+    }
+
+    private static func nonEmpty(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     /// The stream to play: HLS, else the MPEG-TS passthrough, else DASH.

@@ -13,6 +13,33 @@
         "program": 3
       },
       "visibility": "auto",
+      "onNow": {
+        "@type": "BroadcastEvent",
+        "identifier": "crid://bullpen.home.example/bullpen/ep/01a16250-2222-7000-8000-000000000001",
+        "startDate": "2026-11-21T01:00:00Z",
+        "endDate": "2026-11-21T04:30:00Z",
+        "publishedOn": { "@id": "bullpen:ch/antenna-9-1" },
+        "isLiveBroadcast": true,
+        "workPerformed": {
+          "@type": "TVEpisode",
+          "name": "Valley at Ridge",
+          "partOfSeries": { "@type": "TVSeries", "name": "College Football" },
+          "image": "https://images.example/titles/EXAMPLE1.jpg"
+        }
+      },
+      "upNext": {
+        "@type": "BroadcastEvent",
+        "identifier": "crid://bullpen.home.example/bullpen/ep/01a16250-2222-7000-8000-000000000002",
+        "startDate": "2026-11-21T04:30:00Z",
+        "endDate": "2026-11-21T05:00:00Z",
+        "publishedOn": { "@id": "bullpen:ch/antenna-9-1" },
+        "workPerformed": {
+          "@type": "TVEpisode",
+          "name": "Quiz Night",
+          "episodeNumber": 50,
+          "partOfSeries": { "@type": "TVSeries", "name": "Quiz Night" }
+        }
+      },
       "links": [
         {
           "rel": "alternate",

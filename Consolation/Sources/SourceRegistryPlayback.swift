@@ -5,7 +5,8 @@
 //  "Go" on a Home card: a MediaItemID becomes what PlayerSession plays. Live channels play through the player's
 //  relay-aware tuner path (EngineFactory), never through HDHomeRunSource.playback(for:), which would take a tuner
 //  before tuner sharing could look for a relay. Quick Play items play their URL from the history, and library
-//  items (a Bullpen recording or channel) their source's descriptor, mapped to an engine input.
+//  items (a Bullpen recording or channel) their source's descriptor, mapped to an engine input once a link that names
+//  no container has been sniffed.
 //
 
 import Foundation
@@ -57,10 +58,11 @@ extension SourceRegistry {
     func libraryPlayback(for id: MediaItemID, start: StartPosition? = nil) async throws -> LibraryPlayback? {
         guard let source = librarySource(id.source) else { return nil }
         let item = try await source.item(id)
-        let descriptor = try await source.playback(for: id, request: PlaybackRequest(start: start))
+        var descriptor = try await source.playback(for: id, request: PlaybackRequest(start: start))
         if case .hostedVideo(let link) = descriptor.transport {
             return .hostedVideo(HostedVideo(link: link, title: item.title))
         }
+        if let streamKinds { descriptor.container = await streamKinds.container(of: descriptor) }
         let input = try PlaybackInputMapper.input(for: descriptor)
         return .media(SourceMedia(item: id, title: item.title, subtitle: item.subtitle, isLive: descriptor.isLive,
                                   input: input))

@@ -3,7 +3,7 @@
 //  Consolation
 //
 //  The upper right's Liquid Glass capsule: Apple TV's time while the menu is open, and a run of left and right jumps
-//  in the player on every platform. Never focusable.
+//  in the player on every platform. Apple TV's multi-view hint uses it at the bottom center. Never focusable.
 //
 
 import SwiftUI

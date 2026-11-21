@@ -45,6 +45,8 @@ final class SourceRegistry {
     @ObservationIgnored private var historyWasEmpty: Bool
     @ObservationIgnored private var historyPush: Task<Void, Never>?
     @ObservationIgnored private var fetchesTask: Task<Void, Never>?
+    /// What extensionless stream URLs carry, shared with the engine factory (a library link with no type).
+    @ObservationIgnored var streamKinds: StreamKindCache?
 
     /// - Parameters:
     ///   - composer: Home's composer; told the sources now and after every change.

@@ -182,9 +182,11 @@ struct ChannelColumn: View {
                 .contextMenu { favoriteMenu(for: channel) }
             }
             .listStyle(.plain)
+            .focusLiftRoom()
             .onChange(of: focusedChannel) { _, channel in
                 if let channel { lastFocusedChannel = channel }
             }
+            .reportsPlayableFocus(focusedChannelPlays, in: .liveTV)
             // The pill handing focus back (Back or Select in it on Apple TV): the row last focused, else the first.
             .onChange(of: shell.contentFocusRequest) {
                 let previous = lastFocusedChannel.flatMap { id in channels.first { $0.id == id }?.id }
@@ -194,6 +196,12 @@ struct ChannelColumn: View {
             .scrollContentBackground(.hidden)
             #endif
         }
+    }
+
+    /// The focused row's channel can play (protected channels can't), for the multi-view hint.
+    private var focusedChannelPlays: Bool {
+        guard let focusedChannel, let channel = channels.first(where: { $0.id == focusedChannel }) else { return false }
+        return !channel.isProtected
     }
 
     @ViewBuilder private func favoriteMenu(for channel: LiveChannel) -> some View {

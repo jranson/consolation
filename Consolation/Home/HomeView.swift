@@ -45,6 +45,7 @@ struct HomeView: View {
         .onEtagerePlayPause(dismissMiniPlayer)
         .etagereGamepad(controllers.gamepad, requiresFocus: GameControllers.etagereRequiresFocus)
         .focused($isFocused)
+        .background { HomePlayableFocus(model: etagere.model, isFocused: isFocused) }
         .accessibilityIdentifier("home.etagere")
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { containerWidth = $0 }
         .onChange(of: settings.etagereConfiguration(containerWidth: containerWidth), initial: true) { _, new in
@@ -205,6 +206,22 @@ struct HomeView: View {
         guard ShellItem.captureCard.isAvailable, !shell.hiddenItems.contains(.captureCard) else { return nil }
         return capture.usbCaptureDeviceEntries.first?.localizedName
         #endif
+    }
+}
+
+/// Reports whether the Active ShelfCard would play while the Etagere has focus (the multi-view hint). A view of its
+/// own, so Home's body doesn't run again on every rotation.
+private struct HomePlayableFocus: View {
+    let model: VideoEtagereModel
+    let isFocused: Bool
+
+    var body: some View {
+        Color.clear.reportsPlayableFocus(isFocused && activeCardPlays, in: .home)
+    }
+
+    private var activeCardPlays: Bool {
+        guard case .card(let card) = model.activation else { return false }
+        return card.kind != .captureCard
     }
 }
 

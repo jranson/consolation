@@ -71,6 +71,7 @@ struct SettingsView: View {
             AboutSettingsSection()
         }
         .formStyle(.grouped)
+        .focusLiftRoom()
         .frame(maxWidth: 680)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .navigationTitle("Settings")

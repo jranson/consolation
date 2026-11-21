@@ -46,11 +46,12 @@ class TVRemoteTestCase: XCTestCase {
         return ["-org.centennialoss.consolation.home.shelves", "<\(hex)>"]
     }
 
-    /// Relaunches with Favorites and Live TV Channels turned off for this launch only, so Home holds only Recent
-    /// Recordings' placeholder. "Go" on a card would play it, and a UI test must never tune the household's tuners;
-    /// a placeholder only opens Settings. Skips if the shelf isn't empty.
+    /// Relaunches with Favorites and Live TV Channels turned off and the library servers left out, for this launch
+    /// only, so Home holds only Recent Recordings' placeholder. "Go" on a card would play it, and a UI test must never
+    /// tune the household's tuners; a placeholder only opens Settings. `-ConsolationTestNoLibraries` (Debug builds)
+    /// keeps a library server added to this simulator from filling the shelf. Skips if the shelf isn't empty.
     func launchWithOnlyRecentRecordings(_ extraArguments: [String] = []) throws {
-        launch(["-ConsolationPane", "home"]
+        launch(["-ConsolationPane", "home", "-ConsolationTestNoLibraries", "YES"]
                + Self.shelvesArguments([("favorites", false), ("liveChannels", false), ("recordingNow", false),
                                         ("continueWatching", false), ("quickPlayHistory", false)])
                + extraArguments)

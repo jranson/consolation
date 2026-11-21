@@ -21,6 +21,8 @@ struct QuickPlayView: View {
     @State private var confirmClear = false
     @State private var choosingFile = false
     @FocusState private var fieldFocused: Bool
+    /// The history entry with focus, for the multi-view hint.
+    @FocusState private var focusedEntry: QuickPlayEntry.ID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -101,6 +103,7 @@ struct QuickPlayView: View {
             List {
                 ForEach(history.entries) { entry in
                     QuickPlayHistoryRow(entry: entry) { start(entry.url) } onRemove: { history.remove(entry) }
+                        .focused($focusedEntry, equals: entry.id)
                         .contextMenu {
                             // While something plays: Add to Multi-view first (Apple TV focuses it), then Play Solo.
                             if session.isActive {
@@ -124,6 +127,8 @@ struct QuickPlayView: View {
                 #endif
             }
             .listStyle(.plain)
+            .focusLiftRoom()
+            .reportsPlayableFocus(focusedEntry != nil, in: .quickPlay)
         }
     }
 

@@ -25,6 +25,10 @@ struct RootView: View {
     /// Apple TV: an item was just chosen, so the menu is closing: it is gone at once (a fading menu's buttons can still
     /// take focus, and tvOS gives it straight back to its first item).
     @State var menuClosing = false
+    /// Apple TV: the menu opened (or stayed open) on its own because the selected pane had nothing to focus yet, such
+    /// as Live TV before its channels load. Once the pane can take focus, the menu closes into it, unless the user
+    /// has moved to another item meanwhile.
+    @State var menuAwaitsPane = false
     /// Updates the system's Now Playing info (Control Center, media keys, lock screen).
     let nowPlayingUpdate: () -> Void
 
@@ -62,6 +66,13 @@ struct RootView: View {
             Task { await openMenuIfFocusIsLost() }
         }
         .onChange(of: session.isActive) { openMenuIfStranded() }
+        // Live TV chosen before its channels loaded (shortly after launch) kept the menu open: close it once they
+        // arrive.
+        .onChange(of: liveTV.visibleChannels.map(\.id)) { closeMenuIfPaneIsReady() }
+        // Moving off the selected item in the menu is a choice of its own: the menu stays.
+        .onChange(of: pillFocus) { old, new in
+            if old == shell.selection, let new, new != shell.selection { menuAwaitsPane = false }
+        }
         #endif
         // iPad and iPhone: Esc (hardware keyboard); iPad, iPhone and Mac: B (game controller) that Home's Etagere
         // didn't take. Back: the player returns to the last pane, and a pane moves focus to the pill.

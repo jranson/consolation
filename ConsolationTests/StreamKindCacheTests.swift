@@ -1,5 +1,6 @@
 import Foundation
 import HTTPMPEG2Kit
+import MediaSourceKit
 import PlaybackKit
 import Testing
 @testable import Consolation
@@ -92,6 +93,33 @@ struct StreamKindCacheTests {
         let movie = URL(string: "https://media.example.com/stream/abc")!
         await factory.streamKinds.learn(movie)
         #expect(factory.makeEngine(for: .url(movie)) is MatroskaEngine)
+    }
+
+    /// A library link that names no container (a Bullpen bookmark) is probed, and plays in the engine its bytes
+    /// call for; a hint, a URL that names its container, or one that needs headers is never probed.
+    @Test func libraryLinksThatNameNoContainerAreProbed() async throws {
+        let probes = ProbeCounter()
+        let cache = StreamKindCache { url in
+            probes.count(url)
+            return .transportStream
+        }
+        let bookmark = PlaybackDescriptor(transport: .http(Self.live, headers: [:]))
+        #expect(await cache.container(of: bookmark) == .mpegTS)
+        var learned = bookmark
+        learned.container = await cache.container(of: bookmark)
+        guard case .transportStream = try PlaybackInputMapper.input(for: learned) else {
+            Issue.record("not the TS engine")
+            return
+        }
+        let hinted = PlaybackDescriptor(transport: .http(URL(string: "https://example.com/v/2")!, headers: [:]),
+                                        container: .mp4)
+        #expect(await cache.container(of: hinted) == .mp4)
+        let named = PlaybackDescriptor(transport: .http(URL(string: "https://example.com/v/3.mkv")!, headers: [:]))
+        #expect(await cache.container(of: named) == .mkv)
+        let tokened = PlaybackDescriptor(transport: .http(URL(string: "https://example.com/v/4")!,
+                                                          headers: ["X-Token": "secret"]))
+        #expect(await cache.container(of: tokened) == .unknown)
+        #expect(probes.urls == [Self.live])
     }
 
     private static func waitUntil(_ condition: () -> Bool) async throws {

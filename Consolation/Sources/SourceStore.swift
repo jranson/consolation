@@ -67,11 +67,22 @@ final class SourceStore {
     private(set) var bullpens: [BullpenSourceConfig] = []
     /// Plex servers, in the order they were added.
     private(set) var plexServers: [PlexSourceConfig] = []
+    /// This launch left the library servers out (`-ConsolationTestNoLibraries`): their lists are never saved, so the
+    /// stored ones survive it.
+    private var librariesLeftOut = false
 
     init(documents: any DocumentStore = DocumentStores.platformDefault(), defaults: UserDefaults = .standard) {
         self.documents = documents
         documents.migrate(named: Self.documentName, fromDefaultsKey: Self.legacyKey, in: defaults) { $0 as? Data }
         hdHomeRuns = documents.load([HDHomeRunSourceConfig].self, named: Self.documentName) ?? []
+        #if DEBUG
+        // `-ConsolationTestNoLibraries YES` (UI tests): this launch leaves the library servers out, so Home's
+        // Recent Recordings is an empty placeholder. Nothing is saved, so the next launch has them again.
+        if defaults.bool(forKey: "ConsolationTestNoLibraries") {
+            librariesLeftOut = true
+            return
+        }
+        #endif
         bullpens = documents.load([BullpenSourceConfig].self, named: Self.bullpenDocumentName) ?? []
         plexServers = documents.load([PlexSourceConfig].self, named: Self.plexDocumentName) ?? []
     }
@@ -136,10 +147,12 @@ final class SourceStore {
     }
 
     private func savePlexServers() {
+        guard !librariesLeftOut else { return }
         documents.save(plexServers.isEmpty ? nil : plexServers, named: Self.plexDocumentName)
     }
 
     private func saveBullpens() {
+        guard !librariesLeftOut else { return }
         documents.save(bullpens.isEmpty ? nil : bullpens, named: Self.bullpenDocumentName)
     }
 

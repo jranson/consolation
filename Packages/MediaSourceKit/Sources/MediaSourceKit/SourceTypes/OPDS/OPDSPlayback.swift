@@ -13,13 +13,15 @@ public nonisolated enum OPDSPlayback {
 
     /// The version to play: among acquisition links (and their alternates) whose type an engine plays, the
     /// tallest that fits `maxHeight`, then HLS before MP4, MPEG-TS, DASH and MKV, then the lower bitrate. Links without
-    /// sizes rank by type alone. Nil when nothing is playable.
+    /// sizes rank by type alone. A link with no type (a bookmark to a stream URL) is a version of unknown container,
+    /// last, which the host names from its first bytes; unless it's a hosted video (`hostedVideo(for:base:)`). Nil
+    /// when nothing is playable.
     public static func choice(for publication: OPDSPublication, base: URL, maxHeight: Int? = nil) -> Choice? {
         let candidates = publication.links
             .filter { link in link.rels.contains { $0.hasPrefix(acquisitionRelation) } }
             .flatMap { [$0] + $0.alternates }
             .compactMap { link -> Choice? in
-                guard let container = container(for: link.mediaType), let url = link.url(relativeTo: base) else {
+                guard let url = link.url(relativeTo: base), let container = container(of: link, at: url) else {
                     return nil
                 }
                 return Choice(link: link, url: url, container: container)
@@ -57,6 +59,13 @@ public nonisolated enum OPDSPlayback {
                                   start: .beginning)
     }
 
+    /// A link's container by its type, or `.unknown` for a link with no type that isn't a hosted video.
+    static func container(of link: OPDSLink, at url: URL) -> ContainerHint? {
+        if let container = container(for: link.mediaType) { return container }
+        let untyped = link.mediaType.map { $0.isEmpty || $0 == "application/octet-stream" } ?? true
+        return untyped && HostedVideoLink(url: url) == nil ? .unknown : nil
+    }
+
     static func container(for mediaType: String?) -> ContainerHint? {
         switch mediaType {
         case "application/vnd.apple.mpegurl", "application/x-mpegurl", "audio/mpegurl": .hls
@@ -85,6 +94,7 @@ public nonisolated enum OPDSPlayback {
         case .mp4, .mov: 1
         case .mpegTS: 2
         case .dash: 3
+        case .unknown: 5
         default: 4
         }
     }

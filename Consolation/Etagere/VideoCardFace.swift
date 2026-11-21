@@ -4,12 +4,14 @@
 //
 //  How a VideoCard looks on a shelf: a generated face on a deterministic gradient from the card's ID, so a card always
 //  looks the same and showing Home never needs I/O or a tuner. Live channels show their call sign, number, HD and Live
-//  badges and the favorite mark, and never a captured frame. Recordings and library items may show server artwork, with
-//  the generated face behind it; Continue Watching shows a progress bar. Sizes follow the face size the Etagere's
-//  metrics give, so the same face reads from a Mac window or across a room.
+//  badges and the favorite mark, and with guide data (Bullpen) what is on now and next; never a captured frame.
+//  Recordings and library items may show server artwork, with the generated face behind it; Continue Watching shows a
+//  progress bar. Sizes follow the face size the Etagere's metrics give, so the same face reads from a Mac window or
+//  across a room.
 //
 
 import EtagereKit
+import MediaSourceKit
 import SwiftUI
 
 // The conformance is `nonisolated`: a plain extension would be main-actor-isolated in this target and could not satisfy
@@ -32,6 +34,7 @@ nonisolated extension VideoCard: ShelfCardContent {
         }
         if let percent = progressPercent { parts.append(String(localized: "\(percent)% watched")) }
         if favorite != .none { parts.append(String(localized: "favorite")) }
+        if let now = guide?.slot(at: Date())?.now { parts.append(String(localized: "now: \(now.fullTitle)")) }
         return parts.joined(separator: ", ")
     }
 
@@ -79,7 +82,11 @@ struct VideoCardFace: View, Equatable {
             // The Capture Card card wears the app's fuchsia; every other card its own hue.
             GeneratedBackground(hue: card.kind == .captureCard ? 0.84 : card.generatedHue)
             if let url = card.artworkURL {
+                // Held to the card's size: filled artwork of another shape (a portrait poster) would otherwise make
+                // the stack taller than the card, and the bottom-aligned title would land outside it, cut off.
                 ArtworkImage(url: url)
+                    .frame(width: size.width, height: size.height)
+                    .clipped()
             }
             switch card.kind {
             case .liveChannel: liveContent
@@ -91,8 +98,65 @@ struct VideoCardFace: View, Equatable {
         .foregroundStyle(.white)
     }
 
+    /// A channel with guide data shows what's on (updated by the minute); one without, its number and call sign.
+    @ViewBuilder private var liveContent: some View {
+        if let guide = card.guide {
+            TimelineView(.everyMinute) { context in
+                if let slot = guide.slot(at: context.date) {
+                    liveGuideContent(slot, at: context.date)
+                } else {
+                    liveChannelContent
+                }
+            }
+        } else {
+            liveChannelContent
+        }
+    }
+
+    /// Number, call sign and badges on one line at the top; what's on below, with how far through it is and its time
+    /// left, then what's next.
+    private func liveGuideContent(_ slot: ChannelGuide.Slot, at date: Date) -> some View {
+        VStack(alignment: .leading, spacing: height * 0.025) {
+            HStack(alignment: .firstTextBaseline, spacing: height * 0.05) {
+                Text(card.subtitle ?? "")
+                    .font(.system(size: height * 0.16, weight: .bold, design: .rounded).monospacedDigit())
+                    .fixedSize()
+                Text(card.title)
+                    .font(.system(size: height * 0.1, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Spacer(minLength: 0)
+                favoriteMark
+            }
+            HStack(spacing: height * 0.04) {
+                if card.isHD { CardBadge(text: "HD", style: .outlined, height: height) }
+                if card.badge == .live { CardBadge(text: "LIVE", style: .filled(.red), height: height) }
+            }
+            Spacer(minLength: 0)
+            Text(slot.now.fullTitle)
+                .font(.system(size: height * 0.1, weight: .semibold))
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+            HStack(spacing: height * 0.05) {
+                ProgressTrack(fraction: slot.now.fraction(at: date), height: max(3, (height * 0.025).rounded()))
+                Text(LibraryGuideLines.timeLeft(slot.now, at: date))
+                    .font(.system(size: height * 0.07))
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            if let next = slot.next {
+                Text(LibraryGuideLines.nextLine(next))
+                    .font(.system(size: height * 0.07))
+                    .lineLimit(1)
+                    .opacity(0.75)
+            }
+        }
+        .padding(padding)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+
     /// Number and favorite mark on top; call sign and the HD and Live badges below.
-    private var liveContent: some View {
+    private var liveChannelContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
                 Text(card.subtitle ?? "")

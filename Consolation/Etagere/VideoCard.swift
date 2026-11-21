@@ -65,10 +65,16 @@ nonisolated struct VideoCard: Identifiable, Hashable, Sendable {
     /// The resume position, 0...1.
     let progress: Double?
     let playable: PlayableRef
+    /// A live channel's programme now and next, when its source has guide data (Bullpen).
+    let guide: ChannelGuide?
+    /// The width / height of `artworkURL`'s image, when its source says (a movie's 2:3 poster). Nil without artwork
+    /// or a known size: the card keeps the shelf's default shape.
+    let artworkAspectRatio: Double?
 
     // Declared in the struct body, so Swift does not synthesize an internal memberwise init.
     fileprivate init(id: String, kind: Kind, title: String, subtitle: String?, badge: Badge?, isHD: Bool,
-                     favorite: Favorite, artworkURL: URL?, progress: Double?, playable: PlayableRef) {
+                     favorite: Favorite, artworkURL: URL?, progress: Double?, playable: PlayableRef,
+                     guide: ChannelGuide? = nil, artworkAspectRatio: Double? = nil) {
         self.id = id
         self.kind = kind
         self.title = title
@@ -79,6 +85,8 @@ nonisolated struct VideoCard: Identifiable, Hashable, Sendable {
         self.artworkURL = artworkURL
         self.progress = progress
         self.playable = playable
+        self.guide = guide
+        self.artworkAspectRatio = artworkURL == nil ? nil : artworkAspectRatio
     }
 }
 
@@ -92,7 +100,7 @@ nonisolated extension VideoCard {
             let name = callSign.trimmingCharacters(in: .whitespaces)
             return VideoCard(id: item.cardID, kind: .liveChannel, title: name.isEmpty ? item.title : name,
                              subtitle: number, badge: .live, isHD: isHD, favorite: favorite, artworkURL: nil,
-                             progress: nil, playable: PlayableRef(item.id))
+                             progress: nil, playable: PlayableRef(item.id), guide: item.guide)
         case let .recording(_, _, inProgress, channel):
             return card(item, kind: .recording, subtitle: channel ?? item.subtitle,
                         badge: inProgress ? .recordingNow : nil, favorite: favorite)
@@ -125,7 +133,8 @@ nonisolated extension VideoCard {
                              favorite: Favorite) -> VideoCard {
         VideoCard(id: item.cardID, kind: kind, title: item.title, subtitle: subtitle, badge: badge, isHD: false,
                   favorite: favorite, artworkURL: displayURL(item.artwork.bestLandscape),
-                  progress: item.progress?.fraction, playable: PlayableRef(item.id))
+                  progress: item.progress?.fraction, playable: PlayableRef(item.id),
+                  artworkAspectRatio: item.artwork.bestLandscapeAspectRatio)
     }
 
     /// "Series · S2 E5", or as much of it as is known.

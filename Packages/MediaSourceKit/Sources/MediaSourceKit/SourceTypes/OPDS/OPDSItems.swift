@@ -76,7 +76,8 @@ public nonisolated enum OPDSItems {
         }
     }
 
-    /// Posters are taller than wide (or say so); anything else is a landscape thumb. The first of each wins.
+    /// Posters are taller than wide (or say so); anything else is a landscape thumb. The first of each wins, with its
+    /// shape when the image gives its size.
     static func artwork(_ images: [OPDSLink], base: URL, allowsImage: (URL) -> Bool) -> Artwork {
         var artwork = Artwork()
         for image in images {
@@ -84,10 +85,15 @@ public nonisolated enum OPDSItems {
             let isPoster = image.rels.contains(posterRelation)
                 || (image.height ?? 0) > (image.width ?? .max)
             let ref = ArtworkRef.remote(url, headerKeys: [])
+            let shape = Artwork.aspectRatio(width: image.width, height: image.height)
             if isPoster {
-                if artwork.poster == nil { artwork.poster = ref }
+                if artwork.poster == nil {
+                    artwork.poster = ref
+                    artwork.posterAspectRatio = shape
+                }
             } else if artwork.thumb == nil {
                 artwork.thumb = ref
+                artwork.thumbAspectRatio = shape
             }
         }
         return artwork

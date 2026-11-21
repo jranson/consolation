@@ -119,4 +119,45 @@ struct HostedVideoLinkTests {
         #expect(items[1].id.key.hasPrefix(MediaItemID.urlKeyPrefix))
         #expect(!items[1].id.key.contains("zYxWvUtSrQp"))
     }
+
+    // MARK: - Bookmarks to stream URLs
+
+    /// Bullpen's shape for a bookmark to a URL: an open-access acquisition link with no type.
+    static let streamBookmarks = #"""
+        {"metadata":{"title":"Bookmarks"},"links":[],"publications":[
+          {"metadata":{"@type":"http://schema.org/VideoObject","title":"A stream","identifier":"urn:uuid:5",
+                       "https://centennialoss.org/bullpen/ns/video#bookmark":true},
+           "links":[{"rel":"http://opds-spec.org/acquisition/open-access","href":"https://iptv.example.com/u/t/1234"},
+                    {"rel":"https://centennialoss.org/bullpen/rel/bookmark","href":"/api/v1/bookmarks/5",
+                     "type":"application/json"}]},
+          {"metadata":{"title":"Typed first","identifier":"bullpen:bm/6"},
+           "links":[{"rel":"http://opds-spec.org/acquisition","href":"https://media.example.com/watch/6"},
+                    {"rel":"http://opds-spec.org/acquisition","href":"/m/6.mp4","type":"video/mp4"}]}
+        ]}
+        """#
+
+    @Test func bookmarksToStreamURLsPlayAsWhatTheirBytesAre() throws {
+        let feed = try JSONDecoder().decode(OPDSFeed.self, from: Data(Self.streamBookmarks.utf8))
+        let base = BullpenFixture.base.appending(path: "opds/bookmarks.json")
+        let stream = feed.publications[0]
+        let choice = try #require(OPDSPlayback.choice(for: stream, base: base))
+        #expect(choice.container == .unknown)
+        #expect(choice.url.absoluteString == "https://iptv.example.com/u/t/1234")
+        #expect(OPDSPlayback.hostedVideo(for: stream, base: base) == nil)
+        let item = try #require(OPDSItems.item(for: stream, source: .bullpen(serverID: "test"), base: base) { _ in
+            false
+        })
+        #expect(item.kind == .clip, "a video, not a folder")
+        let descriptor = OPDSPlayback.descriptor(for: choice, metadata: stream.metadata)
+        guard case let .http(url, headers) = descriptor.transport else {
+            Issue.record("not an http descriptor")
+            return
+        }
+        #expect(url == choice.url && headers.isEmpty && descriptor.container == .unknown)
+        // A typed version wins over one that names nothing.
+        #expect(OPDSPlayback.choice(for: feed.publications[1], base: base)?.container == .mp4)
+        // An untyped YouTube link still plays in YouTube's embed (above), and a web page still isn't a video.
+        let page = OPDSLink(href: "https://example.com/", type: "text/html", rels: [OPDSPlayback.acquisitionRelation])
+        #expect(OPDSPlayback.container(of: page, at: URL(string: page.href)!) == nil)
+    }
 }

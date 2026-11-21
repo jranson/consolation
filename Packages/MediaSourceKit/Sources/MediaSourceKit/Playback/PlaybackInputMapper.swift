@@ -90,15 +90,7 @@ public nonisolated enum PlaybackInputMapper {
 
     /// The hint when the source gave one, otherwise PlaybackKit's URL classification (extension, query, tuner path).
     static func resolvedContainer(_ hint: ContainerHint, url: URL) -> ContainerHint {
-        guard hint == .unknown else { return hint }
-        switch URLKindDetector.detect(url) {
-        case .transportStream: return .mpegTS
-        case .matroska: return .mkv
-        case .hls: return .hls
-        case .dash: return .dash
-        case .progressive: return .mp4
-        case .unknown: return .unknown
-        }
+        hint == .unknown ? ContainerHint(URLKindDetector.detect(url)) : hint
     }
 
     /// A file read from disk, or GETs through the client App Transport Security allows (`URLByteSource`). A live
@@ -120,6 +112,20 @@ public nonisolated enum PlaybackInputMapper {
     private static func matroskaFeed(_ url: URL, headers: [String: String]) -> MatroskaFeed {
         if url.isFileURL { return MatroskaFeed { FileByteSource(url: url) } }
         return MatroskaFeed { URLByteSource(url: url, headers: headers) }
+    }
+}
+
+public nonisolated extension ContainerHint {
+    /// The container PlaybackKit classified (from a URL, `URLKindDetector`, or its first bytes, `StreamSniffer`).
+    init(_ kind: URLKind) {
+        switch kind {
+        case .transportStream: self = .mpegTS
+        case .matroska: self = .mkv
+        case .hls: self = .hls
+        case .dash: self = .dash
+        case .progressive: self = .mp4
+        case .unknown: self = .unknown
+        }
     }
 }
 

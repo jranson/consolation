@@ -91,4 +91,25 @@ struct OPDSTests {
         #expect(folder.id.key == "feed:/opds/recordings.json?state=recording")
         #expect(folder.kind == .folder)
     }
+
+    /// Images that give their pixel size give their card its shape: a recording's 16:9 thumbnail, a movie's 2:3
+    /// poster (the only image, so the card shows it).
+    @Test func artworkKeepsItsShape() throws {
+        func link(_ href: String, _ width: Int?, _ height: Int?) throws -> OPDSLink {
+            var json = #"{"href": "\#(href)", "type": "image/jpeg""#
+            if let width, let height { json += #", "width": \#(width), "height": \#(height)"# }
+            return try JSONDecoder().decode(OPDSLink.self, from: Data((json + "}").utf8))
+        }
+        let recording = OPDSItems.artwork([try link("/artwork/a.jpg", 1280, 720)], base: Self.base) { _ in true }
+        #expect(recording.thumbAspectRatio == 1280.0 / 720.0)
+        #expect(recording.bestLandscapeAspectRatio == 1280.0 / 720.0)
+        let movie = OPDSItems.artwork([try link("/artwork/b.webp", 500, 750)], base: Self.base) { _ in true }
+        #expect(movie.thumb == nil)
+        #expect(movie.posterAspectRatio == 500.0 / 750.0)
+        #expect(movie.bestLandscapeAspectRatio == 500.0 / 750.0)
+        // No size given, no shape: the card keeps the default.
+        let unsized = OPDSItems.artwork([try link("/artwork/c.jpg", nil, nil)], base: Self.base) { _ in true }
+        #expect(unsized.bestLandscapeAspectRatio == nil)
+        #expect(Artwork.aspectRatio(width: 0, height: 720) == nil)
+    }
 }

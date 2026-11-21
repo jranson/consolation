@@ -9,7 +9,8 @@ import Foundation
 /// - Live channels are `ch:<identifier>` (`ch:bullpen:ch/antenna-9-1`) and play the proxy's HLS stream. Recordings
 ///   play their acquisition link; one still being written grows and starts at its beginning.
 /// - Bookmarks: a publication whose only video is a link to a hosting service (a YouTube video) plays as a
-///   `.hostedVideo` descriptor, which the host shows in that service's embedded player.
+///   `.hostedVideo` descriptor, which the host shows in that service's embedded player. A bookmark to any other URL
+///   (an acquisition link with no type) plays as `.http` of unknown container, which the host names from its bytes.
 /// - Ad breaks: a recording's suspected commercial breaks come from its recording resource, read when it plays.
 /// - Read-only. It connects only to the server's own origin: artwork on other hosts is left out, so cards draw
 ///   their own faces. Sign-in (an `oidc-issuer` in the catalog) isn't built yet; such a server reports
@@ -85,7 +86,21 @@ public actor BullpenSource: LibraryServerSource {
         guard parent.key.hasPrefix(OPDSItems.feedPrefix) else { return Page(items: [], total: 0) }
         let feedURL = try client.resolve(String(parent.key.dropFirst(OPDSItems.feedPrefix.count).drop { $0 == "/" }))
         let feed = try await feed(at: feedURL, reaching: page.offset.addingReportingOverflow(page.limit).partialValue)
-        return Page(slicing: feed.folders + feed.items, with: page)
+        return Self.page(feed.folders + feed.items, with: page, serverHasMore: feed.next != nil)
+    }
+
+    /// The window `request` asks for of the entries read so far. While the server has pages not read yet (the
+    /// window reached the last entry read, or one request's page cap stopped short of it), the window has a next
+    /// page and the total isn't known, so a pager keeps asking.
+    static func page(_ read: [MediaItem], with request: PageRequest, serverHasMore: Bool) -> Page<MediaItem> {
+        var page = Page(slicing: read, with: request)
+        guard serverHasMore else { return page }
+        page.total = nil
+        let end = min(request.offset, read.count) + page.items.count
+        if page.next == nil, !page.items.isEmpty, request.limit > 0 {
+            page.next = PageRequest(offset: end, limit: request.limit)
+        }
+        return page
     }
 
     public func item(_ itemID: MediaItemID) async throws -> MediaItem {
@@ -250,7 +265,7 @@ public actor BullpenSource: LibraryServerSource {
         let callSign = channel.callSign ?? channel.name ?? channel.number
         return MediaItem(id: MediaItemID(source: id, key: channelKey(channel)),
                          kind: .channel(number: channel.number, callSign: callSign, isHD: false, isFavorite: false),
-                         title: channel.name ?? callSign, subtitle: channel.number)
+                         title: channel.name ?? callSign, subtitle: channel.number, guide: channel.guide)
     }
 
     private func requireOpen(_ catalog: APICatalog) throws {

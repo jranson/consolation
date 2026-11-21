@@ -162,6 +162,14 @@ final class LiveTVModel {
     /// Reads every tuner's lineup (a fresh one when forced; otherwise one Home read within the last minute will do),
     /// then their status. A tuner that doesn't answer leaves the others' channels in place.
     private func load(_ configs: [HDHomeRunSourceConfig], force: Bool) async {
+        #if DEBUG
+        // `-ConsolationTestLineupDelay <seconds>` (UI tests): the lineup arrives late, as from a slow tuner.
+        let delay = UserDefaults.standard.double(forKey: "ConsolationTestLineupDelay")
+        if delay > 0 {
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+        }
+        #endif
         var loaded: [LoadedLineup] = []
         var read: [DeviceTuners] = []
         var firstError: HDHomeRunClientError?

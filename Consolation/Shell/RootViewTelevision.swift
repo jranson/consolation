@@ -55,8 +55,25 @@ extension RootView {
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .transition(.asymmetric(insertion: .opacity, removal: .identity))
             } else if !inPlayer {
-                TVMenuHeader(selection: shell.selection, title: shell.title(for: shell.selection))
-                    .padding(.leading, Self.tvPillInset)
+                ZStack {
+                    TVMenuHeader(selection: shell.selection, title: shell.title(for: shell.selection))
+                        .padding(.leading, Self.tvPillInset)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let title = shell.televisionPaneTitle {
+                        Text(title)
+                            .font(.title3.bold())
+                            .lineLimit(1)
+                            .frame(maxWidth: 1100)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("pane.title")
+                    }
+                }
+                .transition(.opacity)
+            }
+            // While something plays, focus in a pane on something that would play: a long press adds it as a tile.
+            if showsMultiViewHint(inPlayer: inPlayer) {
+                MultiViewHintPill(isMultiView: session.isMultiView)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     .transition(.opacity)
             }
             // Where the time shows with the menu open: a run of left and right jumps in the player.
@@ -71,6 +88,13 @@ extension RootView {
         .ignoresSafeArea(.container, edges: .horizontal)
         .animation(.smooth(duration: 0.25), value: isMenuOpen)
         .animation(.smooth(duration: 0.25), value: session.jumps.current == nil)
+        .animation(.smooth(duration: 0.25), value: showsMultiViewHint(inPlayer: inPlayer))
+    }
+
+    /// The multi-view hint shows in a pane (not the player, not with the menu open) while something plays and focus
+    /// is on something that would play.
+    func showsMultiViewHint(inPlayer: Bool) -> Bool {
+        !isMenuOpen && !inPlayer && session.isActive && shell.focusIsOnPlayable
     }
 
     /// Select in the open menu: switch to `item` and close the menu, moving focus into the pane. A pane with nothing
@@ -79,8 +103,11 @@ extension RootView {
         withAnimation(.smooth(duration: 0.3)) { shell.selection = item }
         guard paneTakesFocus(item) else {
             pillFocus = item
+            // Live TV before its channels load: the menu closes once they do (`closeMenuIfPaneIsReady()`).
+            menuAwaitsPane = true
             return
         }
+        menuAwaitsPane = false
         menuClosing = true
         pillSummoned = false
         pillFocus = nil
@@ -106,6 +133,16 @@ extension RootView {
     func openMenuIfStranded() {
         guard !isMenuOpen, !paneTakesFocus(shell.selection) else { return }
         shell.focusPill()
+        menuAwaitsPane = true
+    }
+
+    /// The menu is open only because the selected pane had nothing to focus, focus is still on that pane's item,
+    /// and now the pane has something: close the menu into the pane, as Select on the item would.
+    func closeMenuIfPaneIsReady() {
+        guard ShellModel.closesMenuForReadyPane(awaitsPane: menuAwaitsPane, isMenuOpen: isMenuOpen,
+                                                focused: pillFocus, selection: shell.selection,
+                                                paneTakesFocus: paneTakesFocus(shell.selection)) else { return }
+        choose(shell.selection)
     }
 
     /// The safety net under `paneTakesFocus`: once focus has had time to settle, if nothing in the app has it (a
@@ -115,6 +152,7 @@ extension RootView {
         try? await Task.sleep(for: .milliseconds(600))
         guard !Task.isCancelled, scenePhase == .active, !isMenuOpen, !TVFocusCheck.appHasFocus else { return }
         shell.focusPill()
+        menuAwaitsPane = true
     }
 
     /// At launch focus goes into the restored pane, or into the menu when the pane has nothing to focus.
@@ -126,6 +164,7 @@ extension RootView {
             await openMenuIfFocusIsLost()
         } else {
             shell.focusPill()
+            menuAwaitsPane = true
         }
     }
 }

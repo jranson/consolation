@@ -23,6 +23,8 @@ final class AppModel {
     /// Resume positions of on-demand playback, for Continue Watching.
     let resumePositions = ResumeStore()
     let homeSettings = HomeSettings()
+    /// Each library's Menu or Grid view.
+    let libraryViews = LibraryViewPreferences()
     /// Explains Local Network access before the system's prompt (adding a tuner, a local Quick Play URL).
     let localNetwork = LocalNetworkGate()
     /// Where Home was (the Active Shelf and each shelf's card), restored in every window on the next launch.
@@ -68,6 +70,7 @@ final class AppModel {
             factory.makeEngine(for: item, tile: tile, isAdded: isAdded)
         }
         session.streamKinds = factory.streamKinds
+        registry.streamKinds = factory.streamKinds
         session.resumeRecorder = ResumeRecorder(store: resumePositions, history: history)
         session.hostedVideos = hostedVideos
         hostedVideos.stopsEngines = { [session] in session.stop() }
@@ -118,6 +121,7 @@ extension View {
             .environment(app.localNetwork)
             .environment(app.home)
             .environment(app.homeSettings)
+            .environment(app.libraryViews)
             .environment(app.controllers)
             .captureEnvironment(app)
     }

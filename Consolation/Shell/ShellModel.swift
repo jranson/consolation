@@ -56,6 +56,11 @@ final class ShellModel {
     var presentedSheet: AppSheet?
     /// The Capture Card viewer hid its chrome (video running, pointer resting): the pill hides with it.
     var captureChromeHidden = false
+    /// Apple TV: a title the pane shows centered at the top of the screen, level with the collapsed menu's header,
+    /// instead of its own large title (Library's Grid view, which leaves its Etagere the room). The pane clears it.
+    var televisionPaneTitle: String?
+    /// The pane whose focus is on something that would play, for Apple TV's multi-view hint (MultiViewHint.swift).
+    var playableFocusPane: ShellItem?
 
     func focusPill() {
         contentHoldsFocus = false
@@ -90,6 +95,14 @@ final class ShellModel {
     /// it belongs to the pane (Home plays the Active ShelfCard).
     static func playPauseDismissesMiniPlayer(isPlaying: Bool, selection: ShellItem) -> Bool {
         isPlaying && selection != .nowPlaying
+    }
+
+    /// Apple TV: whether the open menu closes into the selected pane now. Only when it opened (or stayed open) on its
+    /// own because that pane had nothing to focus (`awaitsPane`), focus is still on the pane's item, and the pane has
+    /// something to focus now (Live TV's channels arrived).
+    static func closesMenuForReadyPane(awaitsPane: Bool, isMenuOpen: Bool, focused: ShellItem?,
+                                       selection: ShellItem, paneTakesFocus: Bool) -> Bool {
+        awaitsPane && isMenuOpen && focused == selection && paneTakesFocus
     }
 
     /// Shows Settings at one of its sections.

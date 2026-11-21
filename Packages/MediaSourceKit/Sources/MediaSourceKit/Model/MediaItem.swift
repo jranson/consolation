@@ -32,6 +32,8 @@ public nonisolated struct MediaItem: Identifiable, Hashable, Codable, Sendable {
     public var providerIDs: [String: String]
     /// Container and codecs, when known.
     public var technical: CodecHints?
+    /// A live channel's programme now and next, when its source has guide data.
+    public var guide: ChannelGuide?
 
     public init(
         id: MediaItemID,
@@ -44,7 +46,8 @@ public nonisolated struct MediaItem: Identifiable, Hashable, Codable, Sendable {
         addedAt: Date? = nil,
         progress: PlaybackProgress? = nil,
         providerIDs: [String: String] = [:],
-        technical: CodecHints? = nil
+        technical: CodecHints? = nil,
+        guide: ChannelGuide? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -57,6 +60,7 @@ public nonisolated struct MediaItem: Identifiable, Hashable, Codable, Sendable {
         self.progress = progress
         self.providerIDs = providerIDs
         self.technical = technical
+        self.guide = guide
     }
 
     /// The stable card identity, `"<SourceID.raw>:<key>"`.

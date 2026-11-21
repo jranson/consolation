@@ -172,4 +172,39 @@ struct VideoCardTests {
             #expect(!card.isHD)
         }
     }
+
+    /// A card knows its artwork's shape, for an Etagere that sizes cards by it; without artwork it has none.
+    @Test func cardsCarryTheirArtworksShape() throws {
+        let art = try #require(URL(string: "https://media.example.com/art/poster.webp"))
+        var artwork = Artwork(poster: .remote(art, headerKeys: []))
+        artwork.posterAspectRatio = 500.0 / 750.0
+        let source = SourceID(raw: "bullpen:den")
+        let movie = VideoCard.make(from: MediaItem(id: MediaItemID(source: source, key: "pub:1"),
+                                                   kind: .movie(year: nil), title: "Coyote", artwork: artwork))
+        #expect(movie.artworkURL == art)
+        #expect(movie.artworkAspectRatio == 500.0 / 750.0)
+        let plain = VideoCard.make(from: MediaItem(id: MediaItemID(source: source, key: "pub:2"), kind: .file,
+                                                   title: "Clip"))
+        #expect(plain.artworkAspectRatio == nil)
+    }
+
+    /// A Bullpen channel's guide reaches its card, so Grid view shows what's on; VoiceOver hears it too.
+    @Test func liveCardsCarryTheirGuide() {
+        let now = Date()
+        let guide = ChannelGuide(
+            onNow: .init(title: "Evening News", start: now.addingTimeInterval(-600), end: now.addingTimeInterval(1200)),
+            upNext: .init(title: "Quiz Night", start: now.addingTimeInterval(1200), end: now.addingTimeInterval(3000)))
+        let item = MediaItem(id: MediaItemID(source: SourceID(raw: "bullpen:den"), key: "ch:bullpen:ch/antenna-9-1"),
+                             kind: .channel(number: "9.1", callSign: "KDDD", isHD: false, isFavorite: false),
+                             title: "KDDD-HD", subtitle: "9.1", guide: guide)
+        let card = VideoCard.make(from: item)
+        #expect(card.kind == .liveChannel)
+        #expect(card.guide == guide)
+        #expect(card.accessibilityTitle == "KDDD 9.1, live now, now: Evening News")
+        // Without guide data a channel card is as before.
+        var plain = item
+        plain.guide = nil
+        #expect(VideoCard.make(from: plain).guide == nil)
+        #expect(VideoCard.make(from: plain).accessibilityTitle == "KDDD 9.1, live now")
+    }
 }

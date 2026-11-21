@@ -56,6 +56,7 @@ struct TilePickerView: View {
                     Text("Add a tuner in Settings or play a URL in Quick Play first.").foregroundStyle(.secondary)
                 }
             }
+            .focusLiftRoom()
             .navigationTitle(replacing == nil ? "Add to Multi-view" : "Replace Tile")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
