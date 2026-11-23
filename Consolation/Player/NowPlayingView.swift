@@ -139,6 +139,7 @@ struct NowPlayingChrome: View {
         .modifier(ChromeFocus(focused: $focused, isEnabled: !session.isMultiView))
         // Outside the focusable video, so the remote can move focus to it.
         .skipCommercials(videoFocus: $focused)
+        .liveRecording()
         #if os(tvOS)
         // Outside the focusable video, so the remote can move focus into them (a focus section of their own).
         .overlay(alignment: .bottom) { remoteControls }

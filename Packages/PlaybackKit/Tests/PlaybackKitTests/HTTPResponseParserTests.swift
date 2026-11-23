@@ -50,6 +50,28 @@ struct HTTPResponseParserTests {
         }
     }
 
+    /// Taken bytes are let go after every feed. `Data.removeFirst` only moves the start index, which once kept a
+    /// whole chunked live stream in memory (an IPTV stream on Apple TV ran out of memory after about 90 minutes).
+    @Test func chunkedBodyKeepsOnlyUntakenBytes() throws {
+        var parser = HTTPResponseParser()
+        _ = try parser.feed(Data("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n".utf8))
+        let payload = Data(repeating: 0x47, count: 15_000)
+        let chunk = Data((String(payload.count, radix: 16) + "\r\n").utf8) + payload + Data("\r\n".utf8)
+        var wire = Data()
+        for _ in 0..<40 { wire.append(chunk) }
+        var delivered = 0
+        var offset = 0
+        // Reads that never line up with the chunks, so the buffer always holds the start of the next chunk line.
+        while offset < wire.count {
+            let piece = wire.subdata(in: offset..<min(offset + 65_000, wire.count))
+            for case .body(let body) in try parser.feed(piece) { delivered += body.count }
+            offset += piece.count
+            #expect(parser.buffer.startIndex == 0)
+            #expect(parser.buffer.count < 16)
+        }
+        #expect(delivered == 40 * payload.count)
+    }
+
     @Test func rejectsGarbage() {
         #expect(throws: HTTPResponseParser.ParseError.self) {
             try collect(["NOT HTTP\r\n\r\n"])

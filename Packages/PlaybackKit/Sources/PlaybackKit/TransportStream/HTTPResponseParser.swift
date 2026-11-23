@@ -33,15 +33,25 @@ nonisolated struct HTTPResponseParser {
     }
 
     private var phase = Phase.head
-    private var buffer = Data()
+    /// Received bytes not yet taken. `removeFirst` on `Data` only moves its start index, so the taken bytes stay
+    /// allocated in front of it: `feed` moves what is left into storage of its own each time.
+    private(set) var buffer = Data()
     private var chunked = false
 
     /// Feeds received bytes; returns what became available.
     mutating func feed(_ data: Data) throws -> [Output] {
         buffer.append(data)
         var output: [Output] = []
+        defer { compact() }
         while let next = try step() { output.append(next) }
         return output
+    }
+
+    /// Lets go of the bytes already taken: without this a chunked body, whose buffer rarely empties, kept the whole
+    /// stream in memory (gigabytes over a long live stream, until the system ended the app).
+    private mutating func compact() {
+        guard buffer.startIndex != 0 || buffer.isEmpty else { return }
+        buffer = buffer.isEmpty ? Data() : buffer.subdata(in: buffer.startIndex..<buffer.endIndex)
     }
 
     private mutating func step() throws -> Output? {

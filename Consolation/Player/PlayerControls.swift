@@ -4,7 +4,8 @@
 //
 //  The player's controls: one row of buttons, then the timeline below it. The buttons, in order: Back 10 s, Play/Pause,
 //  Forward 30 s (only with more than 30 s to the live edge or the end), Go to Live (live content behind its live edge
-//  only), Stop, Mute, Multi-view, Full Screen, and "More" (captions, audio track and the rest). In multi-view they act
+//  only), Stop, Mute, Record (a server's live channel its DVR can record), Multi-view, Full Screen, and "More"
+//  (captions, audio track and the rest). In multi-view they act
 //  on the target tile (the front or focused one).
 //
 
@@ -71,6 +72,7 @@ struct PlayerControls: View {
                 session.engine?.isMuted.toggle()
                 session.showControlsBriefly()
             }
+            RecordMenu()
             multiViewButton
             fullScreenButton
             PlayerMoreMenu()

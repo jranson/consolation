@@ -12,8 +12,9 @@ import Foundation
 ///   `.hostedVideo` descriptor, which the host shows in that service's embedded player. A bookmark to any other URL
 ///   (an acquisition link with no type) plays as `.http` of unknown container, which the host names from its bytes.
 /// - Ad breaks: a recording's suspected commercial breaks come from its recording resource, read when it plays.
-/// - Read-only. It connects only to the server's own origin: artwork on other hosts is left out, so cards draw
-///   their own faces. Sign-in (an `oidc-issuer` in the catalog) isn't built yet; such a server reports
+/// - Recording (`BullpenSourceRecording.swift`): the player's Record menu, only on a user action, is the one thing
+///   it changes on the server. Otherwise read-only. It connects only to the server's own origin: artwork on other
+///   hosts is left out, so cards draw their own faces. Sign-in (an `oidc-issuer` in the catalog) isn't built yet; such a server reports
 ///   `authRequired`.
 /// - No network until a method that needs the server is called (`id`, `kind`, `status()` never connect).
 public actor BullpenSource: LibraryServerSource {
@@ -35,6 +36,8 @@ public actor BullpenSource: LibraryServerSource {
     private var channelCache: (channels: [BullpenChannel], readAt: ContinuousClock.Instant)?
     /// Every publication seen, by key, with the feed URL its links resolve against.
     private var publications: [String: (publication: OPDSPublication, base: URL)] = [:]
+    /// The time the airing on now is picked by; tests fix it.
+    var now: @Sendable () -> Date = { .now }
     var observers = ContributionObservers()
     var lastContributions: [ShelfContribution]?
     var shelfTask: Task<Void, Never>?
@@ -208,6 +211,16 @@ public actor BullpenSource: LibraryServerSource {
         let channels = try await tracking { try await client.channels(at: url) }.filter { !$0.isHidden }
         channelCache = (channels, .now)
         return channels
+    }
+
+    /// Tests: the time the airing on now is picked by.
+    func setClock(_ clock: @escaping @Sendable () -> Date) {
+        now = clock
+    }
+
+    /// The next read of the channels asks the server again (after a recording changed what they say).
+    func forgetChannels() {
+        channelCache = nil
     }
 
     /// The feed at `url` with at least `count` entries read (or all of them), reusing pages read recently.

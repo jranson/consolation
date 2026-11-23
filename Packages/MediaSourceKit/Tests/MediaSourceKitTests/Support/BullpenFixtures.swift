@@ -48,16 +48,27 @@ enum BullpenFixture {
     }
 }
 
-/// Serves documents by path and query, and records what was asked for.
+/// Serves documents by path and query, answers sent requests by method and path (`POST /api/v1/recordings`), and
+/// records what was asked for.
 final class FixtureFetcher: RemoteDocumentFetching {
     let documents: [String: Data]
+    let replies: [String: RemoteResponse]
     private let requested = Mutex<[String]>([])
+    private let sentRequests = Mutex<[RemoteRequest]>([])
 
-    init(documents: [String: Data]) {
+    init(documents: [String: Data], replies: [String: RemoteResponse] = [:]) {
         self.documents = documents
+        self.replies = replies
     }
 
     var requests: [String] { requested.withLock { $0 } }
+    var sent: [RemoteRequest] { sentRequests.withLock { $0 } }
+
+    func send(_ request: RemoteRequest) async throws -> RemoteResponse {
+        sentRequests.withLock { $0.append(request) }
+        let key = request.method + " " + request.url.path(percentEncoded: true)
+        return replies[key] ?? RemoteResponse(status: 404)
+    }
 
     func document(at url: URL, accept: String) async throws -> Data {
         let key = url.path(percentEncoded: true) + (url.query(percentEncoded: true).map { "?" + $0 } ?? "")

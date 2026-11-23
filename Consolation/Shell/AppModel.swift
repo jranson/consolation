@@ -46,6 +46,8 @@ final class AppModel {
     let home: HomeModel
     /// "Skip Commercials" during a library item's suspected ad breaks (Bullpen recordings).
     let adBreaks: AdBreakSkipper
+    /// The player's Record menu, for a library server's live channels (Bullpen's DVR).
+    let recordings: RecordingController
     /// The one owner of game-controller handlers (iPhone, iPad, Mac). Attaches nothing until `start()`.
     let controllers = GameControllers()
     #if !os(tvOS)
@@ -62,6 +64,7 @@ final class AppModel {
         registry = SourceRegistry(store: sources, history: history, lineups: lineups, broker: tunerBroker,
                                   composer: homeShelves, favorites: favorites, resumePositions: resumePositions)
         adBreaks = AdBreakSkipper { [registry] id in await registry.adBreaks(for: id) }
+        recordings = RecordingController(recorder: .app(registry))
         home = HomeModel(composer: homeShelves, registry: registry, favorites: favorites,
                          resumePositions: resumePositions, settings: homeSettings)
         let factory = EngineFactory(preferences: preferences, broker: tunerBroker)
@@ -118,6 +121,7 @@ extension View {
             .environment(app.liveTV)
             .environment(app.session)
             .environment(app.adBreaks)
+            .environment(app.recordings)
             .environment(app.hostedVideos)
             .environment(app.registry)
             .environment(app.localNetwork)

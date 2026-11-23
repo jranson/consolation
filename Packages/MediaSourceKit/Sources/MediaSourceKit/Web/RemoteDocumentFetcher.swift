@@ -6,6 +6,57 @@ public nonisolated protocol RemoteDocumentFetching: Sendable {
     /// The body of a GET of `url`, at most `RemoteDocumentFetcher.maxBytes`. A response outside 200–299 throws
     /// `RemoteDocumentError.status`, with the server's Problem Details when it sent them.
     func document(at url: URL, accept: String) async throws -> Data
+    /// Sends a request that changes something on the server (POST, PATCH, DELETE), only on a user action. Every
+    /// status comes back as a response, so the caller reads a refusal's body; only a request that got no answer
+    /// throws.
+    func send(_ request: RemoteRequest) async throws -> RemoteResponse
+}
+
+public extension RemoteDocumentFetching {
+    /// A read-only fetcher sends nothing.
+    func send(_ request: RemoteRequest) async throws -> RemoteResponse {
+        throw RemoteDocumentError.unreachable("This source can't send changes.")
+    }
+}
+
+/// A request with a body, for `RemoteDocumentFetching.send(_:)`.
+public nonisolated struct RemoteRequest: Hashable, Sendable {
+    public var method: String
+    public var url: URL
+    public var accept: String
+    public var body: Data?
+    /// For example `Content-Type`, `Idempotency-Key` and `If-Match`.
+    public var headers: [String: String]
+
+    public init(method: String, url: URL, accept: String = "application/json", body: Data? = nil,
+                headers: [String: String] = [:]) {
+        self.method = method
+        self.url = url
+        self.accept = accept
+        self.body = body
+        self.headers = headers
+    }
+}
+
+/// A server's answer to a `RemoteRequest`, whatever its status.
+public nonisolated struct RemoteResponse: Hashable, Sendable {
+    public var status: Int
+    public var body: Data
+    /// Header names in lower case.
+    public var headers: [String: String]
+
+    public init(status: Int, body: Data = Data(), headers: [String: String] = [:]) {
+        self.status = status
+        self.body = body
+        self.headers = Dictionary(headers.map { ($0.key.lowercased(), $0.value) }) { first, _ in first }
+    }
+
+    public var isSuccess: Bool { (200..<300).contains(status) }
+
+    /// The body as Problem Details, when it is one.
+    public var problem: ProblemDetails? {
+        try? JSONDecoder().decode(ProblemDetails.self, from: body)
+    }
 }
 
 /// Why a document couldn't be read.
@@ -76,6 +127,29 @@ public nonisolated final class RemoteDocumentFetcher: NSObject, RemoteDocumentFe
             throw RemoteDocumentError.status(status, try? JSONDecoder().decode(ProblemDetails.self, from: data))
         }
         return data
+    }
+
+    public func send(_ remote: RemoteRequest) async throws -> RemoteResponse {
+        var request = URLRequest(url: remote.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.httpMethod = remote.method
+        request.httpBody = remote.body
+        request.setValue(remote.accept, forHTTPHeaderField: "Accept")
+        for (name, value) in headers.merging(remote.headers, uniquingKeysWith: { _, sent in sent }) {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request, delegate: self)
+        } catch {
+            throw RemoteDocumentError.unreachable(error.localizedDescription)
+        }
+        guard data.count <= Self.maxBytes else { throw RemoteDocumentError.tooLarge }
+        let http = response as? HTTPURLResponse
+        let fields = (http?.allHeaderFields ?? [:]).reduce(into: [String: String]()) { fields, field in
+            if let name = field.key as? String, let value = field.value as? String { fields[name] = value }
+        }
+        return RemoteResponse(status: http?.statusCode ?? 200, body: data, headers: fields)
     }
 
     /// Redirects stay on the origin asked for, so a header meant for one server never reaches another.

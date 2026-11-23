@@ -18,6 +18,14 @@ public nonisolated enum BullpenVocabulary {
     /// A recording's publication links its recording resource (which carries its ad breaks).
     public static let recording = relation("recording")
     public static let events = relation("events")
+    /// An airing's action links: record it, or make a series rule.
+    public static let record = relation("record")
+    public static let recordSeries = relation("record-series")
+    public static let recordingRules = relation("recording-rules")
+
+    public static func problem(_ name: String) -> String {
+        namespace + "problems/" + name
+    }
     public static let oidcIssuer = relation("oidc-issuer")
     public static let serviceMeta = "service-meta"
 }
@@ -69,6 +77,9 @@ public nonisolated struct BullpenChannel: Hashable, Sendable, Decodable {
     public var links: [Link]
     /// `onNow` and `upNext`, when the server has guide data for the channel.
     public var guide: ChannelGuide?
+    /// What is on now and next, with their record links and recordings, when the guide has them.
+    public var onNow: BullpenAiring?
+    public var upNext: BullpenAiring?
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: JSONKey.self)
@@ -83,6 +94,8 @@ public nonisolated struct BullpenChannel: Hashable, Sendable, Decodable {
         callSign = container.string("callSign")
         isHidden = container.bool("hidden") ?? false
         links = container.array("links", of: Link.self)
+        onNow = container.nested("onNow").flatMap(BullpenAiring.init)
+        upNext = container.nested("upNext").flatMap(BullpenAiring.init)
         guide = ChannelGuide(onNow: container.nested("onNow").flatMap(Self.programme),
                              upNext: container.nested("upNext").flatMap(Self.programme)).nilIfEmpty
     }
@@ -103,6 +116,11 @@ public nonisolated struct BullpenChannel: Hashable, Sendable, Decodable {
         return trimmed.isEmpty ? nil : trimmed
     }
 
+    /// The airing on at `date`: `onNow` until it ends, then `upNext` (a channel list read a while ago).
+    public func airing(at date: Date) -> BullpenAiring? {
+        [onNow, upNext].compactMap(\.self).first { $0.programme.start <= date && date < $0.programme.end }
+    }
+
     /// The stream to play: HLS, else the MPEG-TS passthrough, else DASH.
     public func streamLink() -> Link? {
         let streams = links.filter { $0.rel == "alternate" }
@@ -115,14 +133,43 @@ public nonisolated struct BullpenChannel: Hashable, Sendable, Decodable {
     }
 }
 
-/// `GET /api/v1/recordings/{id}`: what a player reads of one recording, its ad breaks.
+/// `GET /api/v1/recordings/{id}` (and a recording a POST or PATCH returns): its state, names and times, and its
+/// ad breaks.
 public nonisolated struct BullpenRecording: Sendable, Decodable {
+    public var id: String?
+    public var state: RecordingState
+    public var title: String?
+    public var episodeTitle: String?
+    /// The programme's CRID.
+    public var program: String?
+    /// The planned start and end, padding included.
+    public var from: Date?
+    public var until: Date?
+    /// The `self` link, relative to the server.
+    public var selfHref: String?
     /// What ad detection found; nil until detection has been asked for.
     public var adBreaks: AdBreakList?
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: JSONKey.self)
+        id = container.string("id")
+        state = container.string("state").flatMap(RecordingState.init(rawValue:)) ?? .unknown
+        title = container.string("title")
+        episodeTitle = container.string("episodeTitle")
+        program = container.string("program") ?? container.string("programme")
+        from = container.date("from")
+        until = container.date("until")
+        selfHref = container.array("links", of: BullpenChannel.Link.self).first { $0.rel == "self" }?.href
         adBreaks = container.nested("adBreaks").map(Self.adBreaks)
+    }
+
+    /// "Example Show: The Second One", or whichever it has.
+    public var fullTitle: String? {
+        switch (title, episodeTitle) {
+        case let (title?, episode?) where episode != title: "\(title): \(episode)"
+        case let (title?, _): title
+        case let (nil, episode): episode
+        }
     }
 
     /// `pending` may find more; `complete`, `failed` and `cancelled` (and anything new) keep what was found, which a
