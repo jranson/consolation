@@ -32,6 +32,16 @@ nonisolated enum PlayingItem: Hashable, Sendable {
         }
     }
 
+    /// The same, with the program on a live item as the title and its channel under it, when one is known.
+    func nowPlayingNames(program: String?) -> (title: String, subtitle: String?) {
+        guard isLive, let program else { return nowPlayingNames }
+        return switch self {
+        case .channel(let channel): (program, channel.displayName)
+        case .url: nowPlayingNames
+        case .media(let media): (program, media.title)
+        }
+    }
+
     var isLive: Bool {
         switch self {
         case .channel: true

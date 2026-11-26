@@ -67,7 +67,12 @@ final class FixtureFetcher: RemoteDocumentFetching {
     func send(_ request: RemoteRequest) async throws -> RemoteResponse {
         sentRequests.withLock { $0.append(request) }
         let key = request.method + " " + request.url.path(percentEncoded: true)
-        return replies[key] ?? RemoteResponse(status: 404)
+        guard let reply = replies[key] else { return RemoteResponse(status: 404) }
+        // A conditional GET of something unchanged comes back without a body.
+        if request.method == "GET", let known = request.headers["If-None-Match"], known == reply.headers["etag"] {
+            return RemoteResponse(status: 304, headers: reply.headers)
+        }
+        return reply
     }
 
     func document(at url: URL, accept: String) async throws -> Data {

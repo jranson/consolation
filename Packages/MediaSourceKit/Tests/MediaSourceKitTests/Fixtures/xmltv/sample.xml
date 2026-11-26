@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE tv SYSTEM "xmltv.dtd">
+<tv generator-info-name="Example">
+  <channel id="kddd.example">
+    <display-name>KDDD-HD</display-name>
+    <display-name>9.1</display-name>
+  </channel>
+  <channel id="cable.example"><display-name>News Channel</display-name><lcn>702</lcn></channel>
+  <channel id="movies.example"><display-name>Example Movies</display-name></channel>
+  <channel id="weee.example"><display-name lang="en">WEEE-DT</display-name></channel>
+  <channel id="nameless.example"><display-name>Elsewhere</display-name></channel>
+  <programme start="20261121200000 +0000" stop="20261121210000 +0000" channel="kddd.example">
+    <title lang="en">Example Show</title>
+    <sub-title>The Second One</sub-title>
+    <desc>Things happen &amp; get resolved.</desc>
+    <episode-num system="onscreen">S02E12</episode-num>
+    <episode-num system="xmltv_ns">1.11.0/1</episode-num>
+    <new/>
+  </programme>
+  <programme start="20261121140000 -0700" stop="20261121143000 -0700" channel="kddd.example">
+    <title>Late News</title>
+  </programme>
+  <programme start="20261121190000 +0000" stop="20261121200000 +0000" channel="kddd.example">
+    <title>Earlier Show</title>
+  </programme>
+  <programme start="202611212000" stop="202611212030" channel="cable.example"><title>Headlines</title></programme>
+  <programme start="20261121200000 +0000" stop="20261121190000 +0000" channel="cable.example">
+    <title>Ends Before It Starts</title>
+  </programme>
+  <programme start="20261121200000 +0000" stop="20261121220000 +0000" channel="movies.example">
+    <title>An Example Film</title>
+  </programme>
+  <programme start="20261121200000 +0000" stop="20261121203000 +0000" channel="weee.example">
+    <title>Station News</title>
+  </programme>
+  <programme start="20261123200000 +0000" stop="20261123203000 +0000" channel="weee.example">
+    <title>Two Days Later</title>
+  </programme>
+  <programme start="20261121200000 +0000" stop="20261121210000 +0000" channel="nameless.example">
+    <title>Unlisted</title>
+  </programme>
+</tv>

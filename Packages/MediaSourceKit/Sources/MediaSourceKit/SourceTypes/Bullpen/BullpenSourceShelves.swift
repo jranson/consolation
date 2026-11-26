@@ -47,7 +47,7 @@ extension BullpenSource {
         do {
             let catalog = try await currentCatalog()
             guard let root = catalog.url(BullpenVocabulary.library),
-                  !catalog.has(BullpenVocabulary.oidcIssuer) else { return publish([]) }
+                  isOpen(catalog) else { return publish([]) }
             let feed = try await client.feed(at: root)
             var contributions = groupShelves(feed, base: root)
             if !contributions.contains(where: { $0.shelf == .recentRecordings }),

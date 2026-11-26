@@ -29,6 +29,8 @@ final class PlayerSession {
     @ObservationIgnored var resumeRecorder: ResumeRecorder?
     /// Plays YouTube links in YouTube's own embed instead of an engine; nil plays every URL in an engine.
     @ObservationIgnored var hostedVideos: HostedVideoPlayer?
+    /// The program on a live item now, when a guide or a server's DVR knows it (the system's Now Playing).
+    @ObservationIgnored var programTitle: (PlayingItem) -> String? = { _ in nil }
 
     /// System Picture in Picture for the audible engine, where supported.
     var pictureInPicture: PictureInPicture?

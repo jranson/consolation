@@ -96,6 +96,13 @@ final class PlaybackPreferences {
         didSet { save(showsATSC3Channels, key: "showsATSC3Channels") }
     }
 
+    /// Live TV reads the guide broadcasters send over the air by tuning each station group briefly, when tuners are
+    /// to spare (`GuideSweepScheduler`). On by default, so the grid has titles with no server and no cloud service;
+    /// it only ever uses tuners two beyond those kept free for others.
+    var sweepsForGuide: Bool {
+        didSet { save(sweepsForGuide, key: "sweepsForGuide") }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         let release = defaults.object(forKey: Self.key("tunerReleaseMinutes")) as? Int
@@ -109,6 +116,9 @@ final class PlaybackPreferences {
         tunerReserve = Self.clampedReserve(reserve ?? Self.defaultTunerReserve)
         audioFollowsFocus = defaults.object(forKey: Self.key("audioFollowsFocus")) as? Bool ?? true
         showsATSC3Channels = defaults.bool(forKey: Self.key("showsATSC3Channels"))
+        // `bool(forKey:)` also reads a launch argument's "NO", which a cast to Bool doesn't.
+        let sweepsKey = Self.key("sweepsForGuide")
+        sweepsForGuide = defaults.object(forKey: sweepsKey) == nil || defaults.bool(forKey: sweepsKey)
         multiplexSharing = defaults.string(forKey: Self.key("multiplexSharing")).flatMap(MultiplexSharing.init)
             ?? .whenTunersAreShort
     }

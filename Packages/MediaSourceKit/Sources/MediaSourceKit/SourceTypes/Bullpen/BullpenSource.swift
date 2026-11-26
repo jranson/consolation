@@ -14,8 +14,12 @@ import Foundation
 /// - Ad breaks: a recording's suspected commercial breaks come from its recording resource, read when it plays.
 /// - Recording (`BullpenSourceRecording.swift`): the player's Record menu, only on a user action, is the one thing
 ///   it changes on the server. Otherwise read-only. It connects only to the server's own origin: artwork on other
-///   hosts is left out, so cards draw their own faces. Sign-in (an `oidc-issuer` in the catalog) isn't built yet; such a server reports
-///   `authRequired`.
+///   hosts is left out, so cards draw their own faces.
+/// - Sign-in (`BullpenSourceSignIn.swift`): a server whose catalog names an `oidc-issuer` reports `authRequired`
+///   until the host gives it a sign-in at that issuer; its token goes only to the server's own origin.
+/// - Guide (`BullpenSourceGuide.swift`): the server's schedule for its channels, read when the host asks.
+/// - Events (`BullpenSourceEvents.swift`): while the host follows them, a recording starting or ending, a new library
+///   item or a guide refresh drops what was cached and publishes the shelves again.
 /// - No network until a method that needs the server is called (`id`, `kind`, `status()` never connect).
 public actor BullpenSource: LibraryServerSource {
     public nonisolated let id: SourceID
@@ -30,9 +34,9 @@ public actor BullpenSource: LibraryServerSource {
     static let maxPages = 20
 
     let client: BullpenClient
-    private var catalog: APICatalog?
+    private(set) var catalog: APICatalog?
     private var currentStatus = SourceStatus.ready
-    private var feeds: [String: CachedFeed] = [:]
+    var feeds: [String: CachedFeed] = [:]
     private var channelCache: (channels: [BullpenChannel], readAt: ContinuousClock.Instant)?
     /// Every publication seen, by key, with the feed URL its links resolve against.
     private var publications: [String: (publication: OPDSPublication, base: URL)] = [:]
@@ -41,6 +45,15 @@ public actor BullpenSource: LibraryServerSource {
     var observers = ContributionObservers()
     var lastContributions: [ShelfContribution]?
     var shelfTask: Task<Void, Never>?
+    /// The event stream (`BullpenSourceEvents.swift`); nil for a source that never follows events.
+    let eventConnector: (any ServerSentEventConnecting)?
+    /// The user's sign-in, for a server that asks for one; nil for an open server, or before signing in.
+    let authorization: OIDCSession?
+    /// How the server's media links authenticate (`auth.media`), read once when signed in.
+    var mediaAuth: String?
+    var eventState = BullpenEventState()
+    /// The guide window read last (`BullpenSourceGuide.swift`).
+    var guideCache: CachedGuide?
 
     /// One feed's pages read so far, in order.
     struct CachedFeed {
@@ -51,10 +64,16 @@ public actor BullpenSource: LibraryServerSource {
         var readAt: ContinuousClock.Instant
     }
 
-    public init(id: SourceID, name: String, client: BullpenClient) {
+    /// - Parameters:
+    ///   - client: for a signed-in source, its fetcher adds the token (`AuthorizedFetcher`).
+    ///   - authorization: the sign-in, when the user has one for this server.
+    public init(id: SourceID, name: String, client: BullpenClient,
+                events: (any ServerSentEventConnecting)? = nil, authorization: OIDCSession? = nil) {
         self.id = id
         self.name = name
         self.client = client
+        eventConnector = events
+        self.authorization = authorization
     }
 
     /// What a Bullpen server offers until its catalog is read (Home picks its placeholders from this before the
@@ -125,7 +144,7 @@ public actor BullpenSource: LibraryServerSource {
                   let link = channel.streamLink(), let url = try? client.resolve(link.href) else {
                 throw MediaSourceError.notFound(itemID)
             }
-            return Self.liveDescriptor(url: url, type: link.type)
+            return await authorized(Self.liveDescriptor(url: url, type: link.type))
         }
         guard let (publication, base) = try await publication(for: itemID) else {
             throw MediaSourceError.notFound(itemID)
@@ -139,7 +158,7 @@ public actor BullpenSource: LibraryServerSource {
         }
         var descriptor = OPDSPlayback.descriptor(for: choice, metadata: publication.metadata)
         if let start = request.start { descriptor.start = start }
-        return descriptor
+        return await authorized(descriptor)
     }
 
     /// A recording's ad breaks, from its recording resource: the publication's `rel/recording` link, or for a
@@ -182,7 +201,7 @@ public actor BullpenSource: LibraryServerSource {
         do {
             let read = try await client.catalog()
             catalog = read
-            currentStatus = read.has(BullpenVocabulary.oidcIssuer) ? .authRequired : .ready
+            currentStatus = isOpen(read) ? .ready : .authRequired
             return read
         } catch {
             currentStatus = Self.status(for: error)
@@ -282,7 +301,7 @@ public actor BullpenSource: LibraryServerSource {
     }
 
     private func requireOpen(_ catalog: APICatalog) throws {
-        if catalog.has(BullpenVocabulary.oidcIssuer) { throw RemoteDocumentError.status(401, nil) }
+        if !isOpen(catalog) { throw RemoteDocumentError.status(401, nil) }
     }
 
     /// Runs a request, keeping the status current.

@@ -80,6 +80,14 @@ final class LiveTVModel {
 
     /// Reloads the lineup unless it was loaded recently. `force` reloads now.
     func refresh(force: Bool = false) {
+        #if DEBUG
+        // `-ConsolationTestGuide YES` (UI tests): stand-in channels that can't be tuned, and no tuner asked.
+        if GuideModel.usesStandIn {
+            channels = GuideModel.standInChannels
+            status = .ready(freeTuners: nil, totalTuners: nil)
+            return
+        }
+        #endif
         let configs = sources.hdHomeRuns
         guard !configs.isEmpty else {
             refreshTask?.cancel()
@@ -114,6 +122,9 @@ final class LiveTVModel {
 
     /// Polls every tuner's status while the pane is visible; call `stopTunerStatus()` when it disappears.
     func startTunerStatus() {
+        #if DEBUG
+        if GuideModel.usesStandIn { return }
+        #endif
         let readers = sources.hdHomeRuns.compactMap { config in
             makeStatusReader(config.host).map { (config, $0) }
         }

@@ -28,14 +28,18 @@ nonisolated enum GuideTimeSlots {
 
 struct GuideTimeHeader: View {
     @Environment(\.shellLayout) private var layout
+    /// The grid's span and the width of one of its half-hours, once a guide exists; without them the header fills
+    /// its width from the current half-hour.
+    var span: GuideSpan?
+    var fittedSlotWidth: CGFloat?
 
-    private var slotWidth: CGFloat { layout == .television ? 320 : 180 }
+    private var slotWidth: CGFloat { fittedSlotWidth ?? (layout == .television ? 320 : 180) }
 
     var body: some View {
         TimelineView(.everyMinute) { context in
             GeometryReader { proxy in
                 let count = Int((proxy.size.width / slotWidth).rounded(.up)) + 1
-                let slots = GuideTimeSlots.slots(containing: context.date, count: count)
+                let slots = span?.slots ?? GuideTimeSlots.slots(containing: context.date, count: count)
                 ZStack(alignment: .leading) {
                     HStack(spacing: 0) {
                         ForEach(slots, id: \.self) { slot in
@@ -49,11 +53,11 @@ struct GuideTimeHeader: View {
                                 }
                         }
                     }
-                    if let first = slots.first {
+                    if let first = slots.first, let offset = markerOffset(at: context.date, first: first) {
                         Capsule()
                             .fill(.tint)
                             .frame(width: 3)
-                            .offset(x: slotWidth * GuideTimeSlots.progress(of: context.date, in: first))
+                            .offset(x: offset)
                             .accessibilityHidden(true)
                     }
                 }
@@ -63,5 +67,13 @@ struct GuideTimeHeader: View {
         }
         .frame(height: layout == .television ? 52 : 34)
         .accessibilityElement(children: .combine)
+    }
+
+    /// Where the current time sits; nil when the span has moved past it.
+    private func markerOffset(at now: Date, first: Date) -> CGFloat? {
+        if let span {
+            return span.position(of: now).map { $0 * slotWidth * CGFloat(span.slotCount) }
+        }
+        return slotWidth * GuideTimeSlots.progress(of: now, in: first)
     }
 }

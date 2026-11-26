@@ -18,10 +18,15 @@ public nonisolated enum BullpenVocabulary {
     /// A recording's publication links its recording resource (which carries its ad breaks).
     public static let recording = relation("recording")
     public static let events = relation("events")
+    public static let guide = relation("guide")
+    /// The `CLASS` of the `EXT-X-DATERANGE` that marks each programme in a live playlist.
+    public static let programClass = namespace + "ns/program"
     /// An airing's action links: record it, or make a series rule.
     public static let record = relation("record")
     public static let recordSeries = relation("record-series")
     public static let recordingRules = relation("recording-rules")
+    /// What every event type starts with (`org.centennialoss.bullpen.recording.started`).
+    public static let eventPrefix = "org.centennialoss.bullpen."
 
     public static func problem(_ name: String) -> String {
         namespace + "problems/" + name
@@ -35,6 +40,8 @@ public nonisolated struct BullpenServerInfo: Hashable, Sendable, Decodable {
     public nonisolated struct Auth: Hashable, Sendable, Decodable {
         public var required: Bool
         public var issuer: String?
+        /// How media links authenticate: `none`, `bearer` or `signed-path`.
+        public var media: String?
     }
 
     /// `bullpen:<uuid>`, the same as the Bonjour TXT key `id`: the source's identity.

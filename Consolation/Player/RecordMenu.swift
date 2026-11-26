@@ -5,7 +5,9 @@
 //  The controls' Record menu, while a server's live channel plays something its DVR can record
 //  (`RecordingController`): record the program from its start or from now, or the series; once it records, stop or
 //  record 30 more minutes. The button turns red while it records, and a REC badge shows with the controls. A refused
-//  press (no free tuner, a full disk) explains itself in an alert.
+//  press (no free tuner, a full disk) explains itself (`RecordingPrompts.swift`). For a channel played straight from
+//  a tuner, the server's channel of the same number is the one recorded, and once it records the menu offers the
+//  server's own stream, which frees this app's tuner.
 //
 
 import MediaSourceKit
@@ -13,6 +15,7 @@ import SwiftUI
 
 struct RecordMenu: View {
     @Environment(RecordingController.self) private var recorder
+    @Environment(PlayerSession.self) private var session
 
     var body: some View {
         if let options = recorder.options {
@@ -28,6 +31,12 @@ struct RecordMenu: View {
                             Task { await recorder.extend() }
                         }
                         .accessibilityIdentifier("player.record.extend")
+                        if recorder.isTunerChannel, recorder.isRecording {
+                            Button("Watch the Server's Stream", systemImage: "arrow.triangle.swap") {
+                                Task { await session.switchToServerStream(recorder) }
+                            }
+                            .accessibilityIdentifier("player.record.handOff")
+                        }
                     } else {
                         if options.canRecordProgram {
                             Button("Record from the Start", systemImage: "record.circle") {
@@ -47,6 +56,7 @@ struct RecordMenu: View {
                         }
                     }
                 }
+                .keepsControlsWhileOpen(session)
             } label: {
                 icon
             }
@@ -69,54 +79,20 @@ struct RecordMenu: View {
     }
 }
 
-extension View {
-    /// Follows the playing item for the Record menu, shows the REC badge with the controls, and explains a refused
-    /// press.
-    func liveRecording() -> some View {
-        modifier(LiveRecordingModifier())
+extension PlayerSession {
+    /// Plays the recording server's own stream of the tuner channel in the target tile, which closes the tuner's
+    /// stream first and so frees the tuner.
+    func switchToServerStream(_ recorder: RecordingController) async {
+        if let media = await recorder.serverStream() {
+            play(media)
+        } else {
+            showNotice(String(localized: "The server's stream couldn't be opened."))
+        }
     }
-}
-
-private struct LiveRecordingModifier: ViewModifier {
-    @Environment(PlayerSession.self) private var session
-    @Environment(RecordingController.self) private var recorder
-
-    func body(content: Content) -> some View {
-        @Bindable var recorder = recorder
-        content
-            .overlay(alignment: .topLeading) {
-                if recorder.isRecording, session.controlsVisible, !session.isMultiView,
-                   session.enteredDigits.isEmpty {
-                    RecordingBadge()
-                        .padding(.top, Self.topInset)
-                        .padding(.leading, Self.leadingInset)
-                        .transition(.opacity)
-                }
-            }
-            .animation(.smooth(duration: 0.25), value: recorder.isRecording)
-            .task(id: RecordingFollowKey(item: session.item, isMultiView: session.isMultiView)) {
-                await recorder.follow(session)
-            }
-            .alert(recorder.problem?.title ?? "", isPresented: Binding(get: { recorder.problem != nil },
-                                                                       set: { if !$0 { recorder.problem = nil } }),
-                   presenting: recorder.problem) { _ in
-                Button("OK", role: .cancel) {}
-            } message: { problem in
-                Text(problem.message)
-            }
-    }
-
-    #if os(tvOS)
-    static let topInset: CGFloat = 40
-    static let leadingInset: CGFloat = 100
-    #else
-    static let topInset: CGFloat = 24
-    static let leadingInset: CGFloat = 24
-    #endif
 }
 
 /// A red dot and REC, while the DVR records what plays.
-private struct RecordingBadge: View {
+struct RecordingBadge: View {
     var body: some View {
         Label {
             Text("REC")
@@ -132,10 +108,4 @@ private struct RecordingBadge: View {
         .accessibilityLabel("Recording")
         .accessibilityIdentifier("player.recordingBadge")
     }
-}
-
-/// What `RecordingController.follow(_:)` restarts for.
-private struct RecordingFollowKey: Equatable {
-    let item: PlayingItem?
-    let isMultiView: Bool
 }

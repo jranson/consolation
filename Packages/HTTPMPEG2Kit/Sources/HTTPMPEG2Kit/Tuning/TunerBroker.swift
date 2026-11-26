@@ -19,6 +19,8 @@ import Foundation
 ///   805, they close first and their clients fail over to their own tuners.
 public actor TunerBroker {
     public typealias StreamFactory = @Sendable (URL) -> any TunerStream
+    /// A full-multiplex upstream that just opened, and its bytes as a passive stream.
+    public typealias MultiplexObserver = @Sendable (StreamRoute, AsyncStream<Data>) -> Void
     public typealias StatusFetcher = @Sendable (DeviceChannelRef) async throws(HDHomeRunClientError) -> [TunerStatus]
 
     enum UpstreamKey: Hashable, Sendable {
@@ -66,6 +68,8 @@ public actor TunerBroker {
     /// "Keep N tuners free for others": tiles need 1 + reserve free tuners, background work 2 + reserve.
     public private(set) var reserve: Int
     public private(set) var multiplexPolicy: MultiplexPolicy
+    /// Gets every full-multiplex upstream's bytes as they open (`setMultiplexObserver`).
+    var multiplexObserver: MultiplexObserver?
 
     var tokenCounter: UInt64 = 0
     var upstreamCount: UInt64 = 0
@@ -106,6 +110,13 @@ public actor TunerBroker {
 
     public func setMultiplexPolicy(_ policy: MultiplexPolicy) {
         multiplexPolicy = policy
+    }
+
+    /// Hands `observer` the bytes of every full-multiplex upstream opened from now on, for reading what a multiplex
+    /// carries beside its programs (its guide tables). The observer's stream is passive: it never opens a tuner or
+    /// holds one, and it finishes when the upstream closes.
+    public func setMultiplexObserver(_ observer: MultiplexObserver?) {
+        multiplexObserver = observer
     }
 
     // MARK: - Subscribing
@@ -272,8 +283,9 @@ public actor TunerBroker {
 
     /// Whether any slot of ours reads `upstream`. An upstream no slot reads is kept only for relay clients.
     func isReadBySlot(_ upstream: Upstream) -> Bool {
-        slots.values.contains { state in
-            guard let subscription = state.subscription else { return false }
+        slots.contains { slot, state in
+            // The guide slot doesn't count: its upstream makes way for the user like a relay-only one.
+            guard slot != .guide, let subscription = state.subscription else { return false }
             return subscription.fanout === upstream.fanout && !subscription.isEnded
         }
     }

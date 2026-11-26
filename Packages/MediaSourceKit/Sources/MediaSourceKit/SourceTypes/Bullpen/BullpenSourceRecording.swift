@@ -1,4 +1,5 @@
 import Foundation
+import HTTPMPEG2Kit
 
 /// Recording on a Bullpen server: what is on a live channel now and its record links (from the channel list's
 /// `onNow` and `upNext`), and the calls behind the player's Record menu. Every URL comes from the server's own links
@@ -24,9 +25,47 @@ extension BullpenSource {
         else { throw RecordingFailure.programNotFound(nil) }
         let request = BullpenRecordingRequest(channel: channel.identifier, program: airing.identifier,
                                               from: start == .now ? "now" : "program-start")
+        do {
+            let reply = try await client.createRecording(at: url, request, key: key)
+            forgetChannels()
+            return status(of: reply.recording, at: reply.url ?? url)
+        } catch RecordingFailure.tunerConflict(var conflict) {
+            conflict.alternatives = await named(conflict.alternatives)
+            throw RecordingFailure.tunerConflict(conflict)
+        }
+    }
+
+    public func recordAlternative(_ alternativeID: String, key: UUID) async throws -> RecordingStatus {
+        guard let handle = BullpenAlternativeHandle(handle: alternativeID), let url = serverURL(handle.href)
+        else { throw RecordingFailure.programNotFound(nil) }
+        let request = BullpenRecordingRequest(channel: handle.channel, program: handle.program,
+                                              from: "program-start")
         let reply = try await client.createRecording(at: url, request, key: key)
         forgetChannels()
         return status(of: reply.recording, at: reply.url ?? url)
+    }
+
+    /// The server's channel with a tuner channel's lineup source and guide number.
+    public func liveChannel(for channel: ChannelKey) async -> MediaItemID? {
+        guard let match = try? await channels().first(where: {
+            $0.number == channel.guideNumber
+                && ($0.lineupSource ?? "").caseInsensitiveCompare(channel.source) == .orderedSame
+        }) else { return nil }
+        return MediaItemID(source: id, key: channelKey(match))
+    }
+
+    /// Alternatives with their channels' names ("9.1 KDDD"), where the channel list has them.
+    private func named(_ alternatives: [RecordingAlternative]) async -> [RecordingAlternative] {
+        let channels = (try? await channels()) ?? []
+        return alternatives.map { alternative in
+            var named = alternative
+            if let channelID = BullpenAlternativeHandle(handle: alternative.id)?.channel,
+               let channel = channels.first(where: { $0.identifier == channelID }) {
+                named.channelName = [channel.number, channel.callSign ?? channel.name]
+                    .compactMap(\.self).joined(separator: " ")
+            }
+            return named
+        }
     }
 
     public func recordSeries(_ itemID: MediaItemID, key: UUID) async throws -> RecordingStatus? {
@@ -72,12 +111,16 @@ extension BullpenSource {
     }
 
     /// A link (or a recording id) resolved against the server, and only when it stays on the server's origin.
-    private func serverURL(_ href: String) -> URL? {
+    func serverURL(_ href: String) -> URL? {
         guard let url = try? client.resolve(href), Self.isSameOrigin(url, client.baseURL) else { return nil }
         return url
     }
 
     private func status(of recording: BullpenRecording, at url: URL) -> RecordingStatus {
+        recordingStatus(of: recording, at: url)
+    }
+
+    func recordingStatus(of recording: BullpenRecording, at url: URL) -> RecordingStatus {
         RecordingStatus(id: url.absoluteString, state: recording.state, title: recording.fullTitle,
                         start: recording.from, end: recording.until)
     }

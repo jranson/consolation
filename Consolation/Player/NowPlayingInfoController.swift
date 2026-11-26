@@ -51,7 +51,7 @@ final class NowPlayingInfoController {
             center.playbackState = .stopped
             return
         }
-        let names = item.nowPlayingNames
+        let names = item.nowPlayingNames(program: session.programTitle(item))
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: names.title,
             MPNowPlayingInfoPropertyIsLiveStream: item.isLive,

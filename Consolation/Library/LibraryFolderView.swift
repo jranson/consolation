@@ -63,6 +63,13 @@ struct LibraryFolderView: View {
         .task { await load() }
         // Sorted or filtered, the folder reads every page: an order or a filter over part of it would mislead.
         .task(id: readsEverything) { if readsEverything { await loadAll() } }
+        // The server said its library changed (a recording ended, a new item): read the folder again.
+        .onChange(of: registry.libraryRevisions[location.source]) {
+            Task {
+                await load()
+                if readsEverything { await loadAll() }
+            }
+        }
     }
 
     private var sort: LibrarySort { views.sort(for: location.source) }

@@ -12,6 +12,14 @@ public nonisolated struct BullpenAiring: Hashable, Sendable {
     public var recordSeriesHref: String?
     /// `recording`: present while this airing is scheduled or recording.
     public var recordingHref: String?
+    /// The channel it airs on (`publishedOn`).
+    public var channelID: String?
+    /// `workPerformed.description`.
+    public var summary: String?
+    public var seasonNumber: Int?
+    public var episodeNumber: Int?
+    /// `workPerformed.isNew`: a first run.
+    public var isNew: Bool
 
     init?(_ event: KeyedDecodingContainer<JSONKey>) {
         guard let programme = BullpenChannel.programme(event) else { return nil }
@@ -22,6 +30,57 @@ public nonisolated struct BullpenAiring: Hashable, Sendable {
         recordHref = links.first { $0.rel == BullpenVocabulary.record }?.href
         recordSeriesHref = links.first { $0.rel == BullpenVocabulary.recordSeries }?.href
         recordingHref = event.string("recording")
+        channelID = event.nested("publishedOn")?.string("@id")
+        let work = event.nested("workPerformed")
+        summary = work?.string("description")
+        seasonNumber = work?.nested("partOfSeason")?.integer("seasonNumber")
+        episodeNumber = work?.integer("episodeNumber")
+        isNew = work?.bool("isNew") ?? false
+    }
+}
+
+/// An airing as an array element (a conflict's `alternatives`); one that can't be read is dropped.
+nonisolated struct BullpenAiringElement: Decodable {
+    var airing: BullpenAiring
+
+    init(from decoder: any Decoder) throws {
+        guard let airing = BullpenAiring(try decoder.container(keyedBy: JSONKey.self)) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "no airing"))
+        }
+        self.airing = airing
+    }
+}
+
+/// What `RecordingAlternative.id` and `GuideAiring.recordHandle` hold for a Bullpen airing: enough to ask for its
+/// recording, and for a rule for its series when it has one.
+nonisolated struct BullpenAlternativeHandle: Codable {
+    var href: String
+    var channel: String
+    var program: String?
+    /// The series' CRID and the link that makes a rule for it; both or neither.
+    var series: String?
+    var seriesHref: String?
+
+    init?(_ airing: BullpenAiring) {
+        guard let href = airing.recordHref, let channel = airing.channelID else { return nil }
+        self.href = href
+        self.channel = channel
+        program = airing.identifier
+        if let series = airing.seriesIdentifier, let seriesHref = airing.recordSeriesHref {
+            self.series = series
+            self.seriesHref = seriesHref
+        }
+    }
+
+    init?(handle: String) {
+        guard let decoded = try? JSONDecoder().decode(Self.self, from: Data(handle.utf8)) else { return nil }
+        self = decoded
+    }
+
+    var handle: String? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return (try? encoder.encode(self)).flatMap { String(bytes: $0, encoding: .utf8) }
     }
 }
 
@@ -55,13 +114,24 @@ nonisolated struct BullpenRecordingPatch: Encodable {
     var until: String
 }
 
-/// A tuner-conflict problem's `conflicts`: the recordings that hold the tuners then.
+/// A tuner-conflict problem's `conflicts` (the recordings that hold the tuners then) and `alternatives` (the
+/// programme's other airings).
 nonisolated struct BullpenConflictProblem: Decodable {
     var conflicts: [BullpenRecording]
+    var alternatives: [BullpenAiring]
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: JSONKey.self)
         conflicts = container.array("conflicts", of: BullpenRecording.self)
+        alternatives = container.array("alternatives", of: BullpenAiringElement.self).map(\.airing)
+    }
+
+    /// The airings that can be recorded instead, soonest first; the source adds their channels' names.
+    var recordable: [RecordingAlternative] {
+        alternatives.sorted { $0.programme.start < $1.programme.start }.compactMap { airing in
+            guard let handle = BullpenAlternativeHandle(airing)?.handle else { return nil }
+            return RecordingAlternative(id: handle, program: airing.programme)
+        }
     }
 }
 
@@ -72,8 +142,10 @@ extension RecordingFailure {
         let message = problem?.message
         let type = problem?.type
         if type == BullpenVocabulary.problem("tuner-conflict") {
-            let conflicts = (try? JSONDecoder().decode(BullpenConflictProblem.self, from: response.body))?.conflicts
-            self = .tunerConflict(detail: message, conflicting: (conflicts ?? []).compactMap(\.fullTitle))
+            let conflict = try? JSONDecoder().decode(BullpenConflictProblem.self, from: response.body)
+            self = .tunerConflict(RecordingConflict(detail: message,
+                                                    conflicting: (conflict?.conflicts ?? []).compactMap(\.fullTitle),
+                                                    alternatives: conflict?.recordable ?? []))
         } else if type == BullpenVocabulary.problem("recording-finished") {
             self = .alreadyFinished
         } else if type == BullpenVocabulary.problem("program-not-found") {

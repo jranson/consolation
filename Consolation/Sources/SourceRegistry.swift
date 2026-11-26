@@ -45,6 +45,16 @@ final class SourceRegistry {
     @ObservationIgnored private var historyWasEmpty: Bool
     @ObservationIgnored private var historyPush: Task<Void, Never>?
     @ObservationIgnored private var fetchesTask: Task<Void, Never>?
+    /// The library servers the user is signed in to (a Bullpen server that asks for it).
+    private(set) var signedInSources: Set<SourceID> = []
+    /// How often each library server said its library changed, so a view showing it reads it again.
+    var libraryRevisions: [SourceID: Int] = [:]
+    /// Event streams (`SourceRegistryEvents.swift`): followed while the app is in front.
+    @ObservationIgnored var followsEvents = false
+    @ObservationIgnored var eventTasks: [ObjectIdentifier: Task<Void, Never>] = [:]
+    @ObservationIgnored var endingEventTasks: [ObjectIdentifier: Task<Void, Never>] = [:]
+    /// Hears every change a library server reports (the Record menu's controller).
+    @ObservationIgnored var onLibraryChange: ((LibraryChange, SourceID) -> Void)?
     /// What extensionless stream URLs carry, shared with the engine factory (a library link with no type).
     @ObservationIgnored var streamKinds: StreamKindCache?
 
@@ -88,6 +98,7 @@ final class SourceRegistry {
     isolated deinit {
         fetchesTask?.cancel()
         historyPush?.cancel()
+        for task in eventTasks.values { task.cancel() }
     }
 
     /// Every source, live TV first, then the library servers.
@@ -228,14 +239,15 @@ final class SourceRegistry {
                 next.append(made)
             }
         }
+        var signedIn: Set<SourceID> = []
         for config in store.bullpens {
-            reuse(config.sourceID, reachedAs: config.address) {
-                guard let base = URL(string: config.address) else { return nil }
-                let fetcher = RemoteDocumentFetcher(userAgent: "\(AppIdentifier.name)/\(BuildInfo.version)")
-                return BullpenSource(id: config.sourceID, name: config.name,
-                                     client: BullpenClient(baseURL: base, fetcher: fetcher))
+            let signIn = credentials.signIn(for: config.sourceID)
+            if signIn != nil { signedIn.insert(config.sourceID) }
+            reuse(config.sourceID, reachedAs: "\(config.address) signedIn:\(signIn != nil)") {
+                URL(string: config.address).map { Self.bullpenSource(config, at: $0, signIn: signIn, credentials) }
             }
         }
+        if signedIn != signedInSources { signedInSources = signedIn }
         for config in store.plexServers {
             reuse(config.sourceID, reachedAs: "\(config.address) token:\(config.usesToken)") {
                 guard let base = URL(string: config.address) else { return nil }
@@ -246,9 +258,14 @@ final class SourceRegistry {
         }
         addressesBySource = nextAddresses
         let changed = next.count != librarySources.count || zip(next, librarySources).contains { $0 !== $1 }
-        if changed { librarySources = next }
+        if changed {
+            librarySources = next
+            syncEventFollowers()
+        }
         return changed
     }
+
+    static var userAgent: String { "\(AppIdentifier.name)/\(BuildInfo.version)" }
 
     /// Builds the library source with `id` again (its token changed), keeping its place.
     func rebuildLibrary(_ id: SourceID) {

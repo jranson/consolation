@@ -66,10 +66,41 @@ public nonisolated enum RecordingStart: Hashable, Sendable {
     case now
 }
 
+/// Another airing of a programme that couldn't be recorded, which can be recorded instead.
+public nonisolated struct RecordingAlternative: Hashable, Sendable, Identifiable {
+    /// The source's own handle for it, for `recordAlternative(_:key:)`. Opaque to the app.
+    public var id: String
+    public var program: ChannelGuide.Programme
+    /// The channel it airs on ("9.1 KDDD"), when the source lists it.
+    public var channelName: String?
+
+    public init(id: String, program: ChannelGuide.Programme, channelName: String? = nil) {
+        self.id = id
+        self.program = program
+        self.channelName = channelName
+    }
+}
+
+/// Every tuner is booked when a recording would run.
+public nonisolated struct RecordingConflict: Hashable, Sendable {
+    /// The server's own words, when it sent any.
+    public var detail: String?
+    /// The recordings holding the tuners then, by title.
+    public var conflicting: [String]
+    /// The programme's other airings, soonest first.
+    public var alternatives: [RecordingAlternative]
+
+    public init(detail: String? = nil, conflicting: [String] = [], alternatives: [RecordingAlternative] = []) {
+        self.detail = detail
+        self.conflicting = conflicting
+        self.alternatives = alternatives
+    }
+}
+
 /// Why a recording request was refused.
 public nonisolated enum RecordingFailure: Error, Hashable, Sendable {
-    /// Every tuner is booked then: the recordings holding them, by title.
-    case tunerConflict(detail: String?, conflicting: [String])
+    /// Every tuner is booked then.
+    case tunerConflict(RecordingConflict)
     /// The DVR doesn't know the programme, or has no guide data for it.
     case programNotFound(String?)
     /// The DVR's disk is full or over its quota.

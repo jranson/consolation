@@ -3,7 +3,8 @@
 //  Consolation
 //
 //  What a multi-view tile shows over its video: its channel or title, a spinner while it starts, and "Tuner
-//  Unavailable" or the failure with Retry inside its cell. A single stream shows none of it; the player's own overlays
+//  Unavailable" or the failure with Retry inside its cell, with a red dot before the title while a server's DVR
+//  records its channel. A single stream shows none of it; the player's own overlays
 //  cover that.
 //
 
@@ -13,6 +14,7 @@ import SwiftUI
 
 struct TileOverlayView: View {
     @Environment(PlayerSession.self) private var session
+    @Environment(RecordingController.self) private var recorder
     let tile: PlayerTile<PlayingItem>
     let context: TileOverlayContext
 
@@ -37,12 +39,21 @@ struct TileOverlayView: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("multiview.tileOverlay")
+            // Whether a server's DVR records this tile's channel, for the red dot in its label.
+            .task(id: tile.item) { await recorder.note(tile.item) }
         }
     }
 
     private var label: some View {
         // PlayerKit marks the audible tile itself.
-        Text(title).lineLimit(1)
+        HStack(spacing: 6) {
+            if recorder.isRecording(tile.item) {
+                Circle().fill(.red).frame(width: 8, height: 8)
+                    .accessibilityLabel("Recording")
+                    .accessibilityIdentifier("multiview.tileRecording")
+            }
+            Text(title).lineLimit(1)
+        }
         .font(.caption.weight(.semibold))
         .foregroundStyle(.white)
         .padding(.horizontal, 8)

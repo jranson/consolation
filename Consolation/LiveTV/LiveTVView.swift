@@ -5,14 +5,19 @@
 //  The Live TV pane: source banner, the "View:" pill, and the channel column next to the (future) guide grid.
 //
 
+import HTTPMPEG2Kit
+import MediaSourceKit
 import SwiftUI
 
 struct LiveTVView: View {
     @Environment(LiveTVModel.self) private var model
+    @Environment(GuideModel.self) private var guide
     @Environment(PlaybackPreferences.self) private var preferences
     @Environment(PlayerSession.self) private var session
     @Environment(ShellModel.self) private var shell
     @Environment(\.shellLayout) private var layout
+    /// The programme whose details the channel list opened (narrow screens).
+    @State private var program: GuideSelection?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -20,13 +25,20 @@ struct LiveTVView: View {
             LiveTVStatusBanner(status: model.status) { shell.selection = .settings }
             if layout == .compact {
                 compactBody
+            } else if guide.hasData, !model.visibleChannels.isEmpty {
+                guideBody
             } else {
                 wideBody
             }
         }
         .padding(layout.contentPadding)
         // Apple TV: moving through the pill (selection follows focus) never starts a refresh.
-        .task { await model.paneAppeared(after: ShellModel.paneRefreshDelay) }
+        .task {
+            await model.paneAppeared(after: ShellModel.paneRefreshDelay)
+            guard !Task.isCancelled else { return }
+            // The guide is read only while the pane shows.
+            await guide.follow()
+        }
         .onDisappear { model.stopTunerStatus() }
         .onChange(of: preferences.showsATSC3Channels, initial: true) { _, shows in model.showsATSC3 = shows }
     }
@@ -68,12 +80,30 @@ struct LiveTVView: View {
         .background(.background.secondary, in: .rect(cornerRadius: 12))
     }
 
-    /// Narrow screens: the channel list takes the full width; the grid note and tuners sit below it.
+    /// The guide grid (a guide provider has data), with the tuners below it.
+    private var guideBody: some View {
+        let addToMultiView: ((LiveChannel) -> Void)? = session.isActive ? { self.addToMultiView($0) } : nil
+        return VStack(spacing: 0) {
+            GuideGridView(channels: model.visibleChannels, onPlay: play,
+                          onToggleFavorite: { model.toggleFavorite($0) }, onAddToMultiView: addToMultiView)
+            if !model.tuners.isEmpty {
+                Divider()
+                TunerUsagePanel(devices: model.devices, ours: model.ours(on:))
+                    .padding(16)
+            }
+        }
+        .background(.background.secondary, in: .rect(cornerRadius: 12))
+    }
+
+    /// Narrow screens: the channel list takes the full width, each channel with what is on it when a guide knows;
+    /// the tuners sit below it.
     private var compactBody: some View {
         VStack(alignment: .leading, spacing: 8) {
             channelColumn
                 .background(.background.secondary, in: .rect(cornerRadius: 12))
-            Text("No Grid Data Available").font(.footnote).foregroundStyle(.secondary)
+            if !guide.hasData {
+                Text("No Grid Data Available").font(.footnote).foregroundStyle(.secondary)
+            }
             if !model.tuners.isEmpty {
                 TunerUsagePanel(devices: model.devices, ours: model.ours(on:))
             }
@@ -82,13 +112,18 @@ struct LiveTVView: View {
 
     private var channelColumn: some View {
         let addToMultiView: ((LiveChannel) -> Void)? = session.isActive ? { self.addToMultiView($0) } : nil
-        return ChannelColumn(channels: model.visibleChannels, emptyMessage: emptyMessage,
-                      onPlay: { channel in
-                          session.play(channel, within: model.visibleChannels)
-                          shell.selection = .nowPlaying
-                      },
-                      onToggleFavorite: { model.toggleFavorite($0) },
-                      onAddToMultiView: addToMultiView)
+        return ChannelColumn(channels: model.visibleChannels, emptyMessage: emptyMessage, onPlay: play,
+                             onToggleFavorite: { model.toggleFavorite($0) }, onAddToMultiView: addToMultiView,
+                             onNow: { guide.airing(on: $0.key, at: .now) },
+                             onShowProgram: { program = GuideSelection(channel: $0, airing: $1) })
+            .sheet(item: $program) { picked in
+                GuideAiringSheet(selection: picked, onWatch: play)
+            }
+    }
+
+    private func play(_ channel: LiveChannel) {
+        session.play(channel, within: model.visibleChannels)
+        shell.selection = .nowPlaying
     }
 
     /// While something plays: the channel joins it as a multi-view tile, and the player opens.
@@ -157,6 +192,9 @@ struct ChannelColumn: View {
     let onToggleFavorite: (LiveChannel) -> Void
     /// While something plays: adds the channel as a multi-view tile.
     var onAddToMultiView: ((LiveChannel) -> Void)?
+    /// What is on a channel now, when a guide knows, and what opens its details.
+    var onNow: ((LiveChannel) -> GuideAiring?)?
+    var onShowProgram: ((LiveChannel, GuideAiring) -> Void)?
     @Environment(ShellModel.self) private var shell
     /// The channel row with focus, and the last one that had it, for the pill handing focus back (Apple TV).
     @FocusState private var focusedChannel: String?
@@ -175,11 +213,15 @@ struct ChannelColumn: View {
             List(channels) { channel in
                 // A button, not a tap gesture, so the row takes focus on Apple TV and keyboard focus elsewhere.
                 Button { onPlay(channel) } label: {
-                    ChannelRow(channel: channel).contentShape(Rectangle())
+                    ChannelRow(channel: channel, program: onNow?(channel)?.program).contentShape(Rectangle())
                 }
                 .channelRowButtonStyle()
                 .focused($focusedChannel, equals: channel.id)
-                .contextMenu { favoriteMenu(for: channel) }
+                .contextMenu {
+                    ChannelContextMenu(channel: channel, channels: channels, onPlay: onPlay,
+                                       onToggleFavorite: onToggleFavorite, onAddToMultiView: onAddToMultiView,
+                                       onShowProgram: showProgram(on: channel))
+                }
             }
             .listStyle(.plain)
             .focusLiftRoom()
@@ -198,19 +240,40 @@ struct ChannelColumn: View {
         }
     }
 
+    /// Opens the details of what is on `channel`; nil when no guide knows.
+    private func showProgram(on channel: LiveChannel) -> (() -> Void)? {
+        guard let onShowProgram, let airing = onNow?(channel) else { return nil }
+        return { onShowProgram(channel, airing) }
+    }
+
     /// The focused row's channel can play (protected channels can't), for the multi-view hint.
     private var focusedChannelPlays: Bool {
         guard let focusedChannel, let channel = channels.first(where: { $0.id == focusedChannel }) else { return false }
         return !channel.isProtected
     }
+}
 
-    @ViewBuilder private func favoriteMenu(for channel: LiveChannel) -> some View {
+/// A channel's menu (right-click, long press): play it or add it to multi-view, its simulcast, its favorite mark, and
+/// what is on it when the guide knows.
+struct ChannelContextMenu: View {
+    let channel: LiveChannel
+    let channels: [LiveChannel]
+    let onPlay: (LiveChannel) -> Void
+    let onToggleFavorite: (LiveChannel) -> Void
+    var onAddToMultiView: ((LiveChannel) -> Void)?
+    /// Opens the details of what is on now.
+    var onShowProgram: (() -> Void)?
+
+    var body: some View {
         // While something plays: Add to Multi-view first (Apple TV focuses it), then Play Solo.
         if let onAddToMultiView {
             Button("Add to Multi-view", systemImage: "plus.rectangle.on.rectangle") { onAddToMultiView(channel) }
             Button("Play Solo", systemImage: "play") { onPlay(channel) }
         } else {
             Button("Play", systemImage: "play") { onPlay(channel) }
+        }
+        if let onShowProgram {
+            Button("Program Details", systemImage: "info.circle", action: onShowProgram)
         }
         if let simulcast = channel.simulcast, let match = channels.first(where: { $0.guideNumber == simulcast }) {
             Button("Watch \(match.displayName) (with sound)") { onPlay(match) }
@@ -228,6 +291,8 @@ struct ChannelColumn: View {
 
 struct ChannelRow: View {
     let channel: LiveChannel
+    /// What is on now, when a guide knows.
+    var program: ChannelGuide.Programme?
 
     var body: some View {
         HStack(spacing: 10) {
@@ -235,7 +300,12 @@ struct ChannelRow: View {
                 .lineLimit(1)
                 .frame(minWidth: 52, alignment: .leading)
                 .fixedSize()
-            Text(channel.name).lineLimit(1)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(channel.name).lineLimit(1)
+                if let program {
+                    Text(program.fullTitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
             Spacer()
             if channel.isProtected {
                 Label("Protected (DRM)", systemImage: "lock.fill").font(.caption).foregroundStyle(.secondary)

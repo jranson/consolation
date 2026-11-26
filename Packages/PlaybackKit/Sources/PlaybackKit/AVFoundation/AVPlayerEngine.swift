@@ -79,6 +79,8 @@ public final class AVPlayerEngine: PlaybackEngine {
     /// Subtitle and caption renditions (HLS `SUBTITLES` and `CLOSED-CAPTIONS`, embedded 608 in MP4), once loaded.
     public internal(set) var subtitleOptions: [SubtitleOption] = []
     public internal(set) var selectedSubtitleID: String?
+    /// The current item's `EXT-X-DATERANGE`s (AVPlayerEngineDateRanges.swift).
+    public internal(set) var dateRanges: [PlaybackDateRange] = []
 
     public var isMuted = false {
         didSet { applyMute() }
@@ -128,6 +130,8 @@ public final class AVPlayerEngine: PlaybackEngine {
     /// The multivariant playlist last given to AVPlayer and the URL its URIs resolve against, for the split fallback.
     @ObservationIgnored var knownMultivariant: (playlist: HLSMultivariantPlaylist, baseURL: URL)?
     @ObservationIgnored var attemptedSplit = false
+    /// Collects the current item's date ranges.
+    @ObservationIgnored var dateRangeCollector: DateRangeCollector?
     /// The timeline's seeks (AVPlayerEngineTimeline.swift).
     @ObservationIgnored var seeks = SeekQueue()
 
@@ -302,6 +306,7 @@ public final class AVPlayerEngine: PlaybackEngine {
         let item = AVPlayerItem(asset: asset)
         item.preferredForwardBufferDuration = configuration.preferredForwardBufferDuration
         observe(item, token: token)
+        collectDateRanges(from: item, token: token)
         applyTier(to: item)
         applyMute()
         applyVolume()

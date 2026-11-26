@@ -2,7 +2,7 @@
 //  SourceCredentials.swift
 //  Consolation
 //
-//  Secrets for added sources (a Plex token), in the Keychain under the app's service name, one item per source and
+//  Secrets for added sources (a Plex token, a Bullpen server's sign-in), in the Keychain under the app's service name, one item per source and
 //  label. Never in a configuration document, a URL or a log. Removing a source removes its secrets.
 //
 
@@ -29,6 +29,17 @@ nonisolated struct SourceCredentials: Sendable {
 
     func setToken(_ token: String, for source: SourceID) async throws {
         try await store.set(Data(token.utf8), source: source, label: Self.tokenLabel)
+    }
+
+    /// The source's sign-in at its OpenID Connect provider (a Bullpen server that asks for one), read at once.
+    func signIn(for source: SourceID) -> OIDCSession.Saved? {
+        let account = CredentialStore.account(for: source, label: OIDCSession.credentialLabel)
+        guard let data = try? backing.secret(service: store.service, account: account) else { return nil }
+        return OIDCSession.saved(from: data)
+    }
+
+    func removeSignIn(for source: SourceID) async {
+        try? await store.remove(source: source, label: OIDCSession.credentialLabel)
     }
 
     func removeAll(for source: SourceID) async {

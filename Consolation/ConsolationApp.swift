@@ -82,6 +82,12 @@ struct ConsolationApp: App {
         }
         #endif
         .onChange(of: TunerSettings(app.preferences), initial: true) { app.applyTunerSettings() }
+        // Library servers' event streams stay open only while the app is in front.
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            app.registry.setFollowsEvents(phase != .background)
+            // Guide sweeps tune only while the app is in front.
+            app.guideSweeps.isAppActive = phase != .background
+        }
         .onChange(of: scenePhase) { _, phase in
             // A direction or button held while the app leaves the foreground never repeats or sticks.
             if phase != .active { app.controllers.releaseAll() }

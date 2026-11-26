@@ -8,11 +8,15 @@ public nonisolated enum SubscriberSlot: Hashable, Sendable, CustomStringConverti
     case player
     /// A multi-view tile, by the tile's stable identity.
     case tile(UUID)
+    /// Background guide collection (`TunePurpose.guideHarvest`): one multiplex at a time, and its tuner makes way
+    /// for the user's own streams like a relay-only upstream does.
+    case guide
 
     public var description: String {
         switch self {
         case .player: "player"
         case .tile(let id): "tile-\(id.uuidString.prefix(8))"
+        case .guide: "guide"
         }
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import HTTPMPEG2Kit
 import Testing
 @testable import MediaSourceKit
 
@@ -116,13 +117,50 @@ struct BullpenRecordingTests {
         #expect(body?["from"] == "now")
     }
 
-    @Test func aTunerConflictNamesTheRecordingsHoldingTheTuners() async throws {
+    @Test func aTunerConflictNamesTheRecordingsHoldingTheTunersAndOffersOtherAirings() async throws {
         let conflict = RemoteResponse(status: 409, body: try BullpenFixture.data("problem-tuner-conflict"))
-        let (source, _) = try await Self.source(replies: ["POST /api/v1/recordings": conflict])
-        await #expect(throws: RecordingFailure.tunerConflict(detail: "every tuner is booked from 20:00 to 21:00",
-                                                             conflicting: ["Other Show: Finale"])) {
-            try await source.record(Self.item(source), from: .programStart, key: UUID())
+        let made = RemoteResponse(status: 201, body: Self.recording(state: "scheduled"))
+        let (source, fetcher) = try await Self.source(replies: ["POST /api/v1/recordings": conflict])
+        var refused: RecordingConflict?
+        do {
+            _ = try await source.record(Self.item(source), from: .programStart, key: UUID())
+        } catch RecordingFailure.tunerConflict(let conflict) {
+            refused = conflict
         }
+        let found = try #require(refused)
+        #expect(found.detail == "every tuner is booked from 20:00 to 21:00")
+        #expect(found.conflicting == ["Other Show: Finale"])
+        let alternative = try #require(found.alternatives.first)
+        #expect(found.alternatives.count == 1)
+        #expect(alternative.program.fullTitle == "Example Show: Pilot")
+        #expect(alternative.program.start == Date(timeIntervalSince1970: 1_791_770_400))
+        #expect(alternative.channelName == "9.1 KDDD")
+
+        // Recording the other airing asks for it by its channel and programme, from its start.
+        let (again, sender) = try await Self.source(replies: ["POST /api/v1/recordings": made])
+        let status = try await again.recordAlternative(alternative.id, key: UUID())
+        #expect(status.state == .scheduled)
+        let body = try JSONSerialization.jsonObject(with: sender.sent.first?.body ?? Data()) as? [String: String]
+        #expect(body?["channel"] == "bullpen:ch/antenna-9-1")
+        #expect(body?["program"] == "crid://centennialoss.org/bullpen/ep/01a16244-f82a-700d-a2d5-287f2fe44f6b")
+        #expect(body?["from"] == "program-start")
+        #expect(fetcher.sent.count == 1)
+    }
+
+    @Test func anAlternativeOnAnotherOriginIsRefused() async throws {
+        let (source, fetcher) = try await Self.source()
+        let handle = #"{"channel":"bullpen:ch/antenna-9-1","href":"https://elsewhere.example/api/v1/recordings"}"#
+        await #expect(throws: RecordingFailure.programNotFound(nil)) {
+            try await source.recordAlternative(handle, key: UUID())
+        }
+        #expect(fetcher.sent.isEmpty)
+    }
+
+    @Test func aTunerChannelFindsTheServersChannelByLineupSourceAndNumber() async throws {
+        let (source, _) = try await Self.source()
+        #expect(await source.liveChannel(for: ChannelKey(source: "antenna", guideNumber: "9.1")) == Self.item(source))
+        #expect(await source.liveChannel(for: ChannelKey(source: "Cable", guideNumber: "9.1")) == nil)
+        #expect(await source.liveChannel(for: ChannelKey(source: "Antenna", guideNumber: "9.2")) == nil)
     }
 
     @Test func otherRefusalsKeepTheServersMessage() async throws {

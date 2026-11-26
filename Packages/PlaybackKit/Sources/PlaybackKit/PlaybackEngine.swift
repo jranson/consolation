@@ -135,6 +135,13 @@ public protocol PlaybackEngine: AnyObject, Observable {
     func timeline() -> PlaybackTimeline?
     /// Moves playback to `position` (a point within `timeline().range`; clamped). Keeps the paused state.
     func seek(toPosition position: Double)
+
+    // Wall clock (PlaybackWallClock.swift has defaults).
+    /// When the picture on screen was broadcast, or nil when the engine can't tell (on-demand content without a
+    /// stream clock). Cheap; not observable (hosts poll it).
+    func playingDate() -> Date?
+    /// The date ranges the stream has marked so far, in start order; observable.
+    var dateRanges: [PlaybackDateRange] { get }
 }
 
 /// Live numbers for the stats overlay, refreshed about once a second while playing.

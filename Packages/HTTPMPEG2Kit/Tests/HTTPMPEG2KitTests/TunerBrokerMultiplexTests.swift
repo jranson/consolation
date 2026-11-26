@@ -47,6 +47,57 @@ struct TunerBrokerMultiplexTests {
         #expect(device.held == 0)
     }
 
+    /// The observer reads a multiplex's bytes without counting as a subscriber: the tuner is freed when the last
+    /// real subscriber leaves, and the observer's stream ends with it.
+    @Test func theMultiplexObserverGetsTheBytesAndNeverHoldsTheTuner() async throws {
+        let device = FakeTunerDevice([.accept("tuner3"), .accept("tuner1")])
+        let broker = MultiView.broker(device, status: Self.flexWithFree([0, 1, 3]), policy: .always)
+        let (taps, sink) = AsyncStream.makeStream(of: (StreamRoute, AsyncStream<Data>).self)
+        await broker.setMultiplexObserver { route, bytes in sink.yield((route, bytes)) }
+        let first = try await broker.subscribe(MultiView.request("2.1"), slot: MultiView.tile())
+        var opened = taps.makeAsyncIterator()
+        let (route, bytes) = try #require(await opened.next())
+        #expect(route.frequency == 605_000_000)
+        #expect(await broker.subscriberCount(for: MultiView.key("2.1")) == 1)
+
+        try #require(device.streams.first).send(Data([0x47, 0x1F, 0xFB]))
+        var tapped = bytes.makeAsyncIterator()
+        #expect(await tapped.next() == Data([0x47, 0x1F, 0xFB]))
+
+        first.cancel()
+        #expect(device.held == 0)
+        #expect(await tapped.next() == nil)
+
+        // A program stream isn't a multiplex: nothing is handed over.
+        await broker.setMultiplexPolicy(.never)
+        let program = try await broker.subscribe(MultiView.request("4.1"), slot: MultiView.tile())
+        sink.finish()
+        #expect(await opened.next() == nil)
+        program.cancel()
+    }
+
+    /// A guide harvest opens the whole multiplex whatever the sharing policy says, only with two tuners free after
+    /// the reserve, and gives its tuner up when the user's own stream needs it.
+    @Test func aGuideHarvestOpensAMultiplexOnlyWithTunersToSpare() async throws {
+        let device = FakeTunerDevice([.accept("tuner3")])
+        let broker = MultiView.broker(device, status: Self.flexWithFree([0, 1, 3]), policy: .never)
+        await broker.setReserve(0)
+        let harvest = try await broker.subscribe(MultiView.request("2.1", purpose: .guideHarvest), slot: .guide)
+        #expect(device.requests.map(\.path) == ["/tuner3/ch605000000"])
+        #expect(device.requests.first?.query() == "duration=60")
+        #expect(harvest.route.isMultiplex)
+        harvest.cancel()
+        #expect(device.held == 0)
+
+        let busy = FakeTunerDevice([.accept("tuner3")])
+        let short = MultiView.broker(busy, status: Self.flexWithFree([3]), policy: .never)
+        await short.setReserve(0)
+        await #expect(throws: HDHomeRunClientError.allTunersInUse) {
+            _ = try await short.subscribe(MultiView.request("2.1", purpose: .guideHarvest), slot: .guide)
+        }
+        #expect(busy.requests.isEmpty)
+    }
+
     @Test func policyNeverOpensProgramStreams() async throws {
         let device = FakeTunerDevice([.accept("tuner3"), .accept("tuner1")])
         let broker = MultiView.broker(device, status: Self.flexWithFree([0, 1, 3]), policy: .never)

@@ -89,6 +89,13 @@ struct LibraryGridView: View {
             if model.configuration != new { model.configuration = new }
         }
         .task(id: LibraryArrangementKey(sort: sort, filter: filter)) { await arrange() }
+        // The server said its library changed (a recording ended, a new item): read the folder again.
+        .onChange(of: registry.libraryRevisions[location.source]) {
+            Task {
+                await load(complete: readsEverything)
+                rebuild()
+            }
+        }
     }
 
     private var etagere: some View {

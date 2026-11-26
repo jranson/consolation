@@ -10,6 +10,9 @@ nonisolated struct SectionAssembler {
     /// 3 header bytes plus the largest PAT/PMT section_length.
     static let maximumSectionSize = 3 + PSIParser.maximumSectionLength
 
+    /// The largest section this assembler accepts (PSIP's private sections are longer than a PAT's or PMT's).
+    var maximumSize = SectionAssembler.maximumSectionSize
+
     private var buffer: [UInt8] = []
     /// Total size of the section being assembled; 0 while its 3-byte header is still incomplete.
     private var expected = 0
@@ -69,7 +72,7 @@ nonisolated struct SectionAssembler {
             index += take
             guard buffer.count == 3 else { return index }
             let size = 3 + ByteField.u12(buffer[1], buffer[2])
-            guard size <= Self.maximumSectionSize else {
+            guard size <= maximumSize else {
                 malformed += 1
                 reset()
                 return -1

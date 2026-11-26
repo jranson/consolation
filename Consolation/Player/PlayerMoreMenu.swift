@@ -36,6 +36,7 @@ struct PlayerMoreMenu: View {
                     showVideoStats.toggle()
                 }
             }
+            .keepsControlsWhileOpen(session)
         } label: {
             PlayerControlIcon(systemName: "ellipsis.circle")
         }

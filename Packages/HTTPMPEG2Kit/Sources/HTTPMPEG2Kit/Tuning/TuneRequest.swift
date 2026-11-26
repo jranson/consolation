@@ -7,8 +7,12 @@ public nonisolated enum TunePurpose: Sendable, Hashable {
     case watch
     /// A multi-view tile. Needs a free tuner after the reserve.
     case tile
-    /// Background guide collection. Needs two free tuners after the reserve.
+    /// Background guide collection. Needs two free tuners after the reserve, and its stream is asked to end on its
+    /// own after `harvestSeconds`.
     case guideHarvest
+
+    /// The longest a guide harvest's stream runs before the device ends it.
+    public static let harvestSeconds = 60
 
     /// The free tuners `status.json` must show before this purpose may tune, or nil when no check is made.
     public func requiredFreeTuners(reserve: Int) -> Int? {
@@ -67,13 +71,14 @@ public nonisolated struct DeviceChannelRef: Sendable, Hashable {
     }
 
     /// The full-multiplex URL on one named tuner, `/tuner<N>/ch<frequencyHz>`, on the same scheme, host and port
-    /// as `url`. Nil without a frequency.
-    public func multiplexURL(tuner: Int) -> URL? {
+    /// as `url`. Nil without a frequency. With `duration`, the device ends the stream itself after that many
+    /// seconds (`?duration=`), so background work can't leave a tuner held.
+    public func multiplexURL(tuner: Int, duration: Int? = nil) -> URL? {
         guard let frequency, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             return nil
         }
         components.path = "/tuner\(tuner)/ch\(frequency)"
-        components.query = nil
+        components.query = duration.map { "duration=\($0)" }
         components.fragment = nil
         return components.url
     }

@@ -41,6 +41,8 @@ extension TunerBroker {
 
     func wantsMultiplex(_ request: TuneRequest, _ ref: DeviceChannelRef) -> Bool {
         guard ref.canShareMultiplex, fetchStatus != nil else { return false }
+        // The guide is only in the whole multiplex, whatever the sharing policy for tiles says.
+        if request.purpose == .guideHarvest { return true }
         switch multiplexPolicy {
         case .never: return false
         case .whenTunersAreShort: return request.prefersMultiplex
@@ -58,6 +60,8 @@ extension TunerBroker {
         }
         let key = UpstreamKey.multiplex(device: ref.deviceKey, frequency: frequency)
         let ours = releasing.compactMap(\.tunerIndex)
+        // A harvest's stream ends on its own even if this app goes away mid-visit.
+        let limit = request.purpose == .guideHarvest ? TunePurpose.harvestSeconds : nil
         var tried = Set<Int>()
         for round in 0..<4 {
             let maxAge = round == 0 ? configuration.statusMaxAge : .zero
@@ -67,7 +71,7 @@ extension TunerBroker {
             let candidates = free.filter { !tried.contains($0) }
             guard let tuner = MultiViewPlanner.pickTuner(from: candidates, atsc3Capable: ref.atsc3CapableTuners,
                                                          needsATSC3: false),
-                  let url = ref.multiplexURL(tuner: tuner) else { break }
+                  let url = ref.multiplexURL(tuner: tuner, duration: limit) else { break }
             tried.insert(tuner)
             let target = OpenTarget(channel: request.channel, url: url, key: key, programNumber: ref.programNumber,
                                     multiplexFrequency: frequency, namesReleasedTuner: ours.contains(tuner))
@@ -131,6 +135,8 @@ extension TunerBroker {
                                   frequency: ref.frequency)
         let subscription = fanout.subscribe(byteLimit: configuration.subscriberQueueBytes)
         slots[slot]?.subscription = subscription
+        // A whole multiplex also goes to the observer, tapped before the first byte.
+        if route.isMultiplex, let multiplexObserver { multiplexObserver(route, fanout.tap()) }
         fanout.start()
         eventSink.yield(.opened(route))
         return subscription

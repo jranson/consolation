@@ -333,30 +333,6 @@ struct PlayerMessage: View {
     }
 }
 
-struct ChannelBanner: View {
-    let channel: LiveChannel
-
-    var body: some View {
-        HStack(spacing: 14) {
-            Text(channel.guideNumber).font(.title.monospacedDigit().bold())
-            VStack(alignment: .leading, spacing: 2) {
-                Text(channel.name).font(.headline)
-                Text(channel.isHD ? "HD · Live" : "Live").font(.caption).foregroundStyle(.secondary)
-            }
-            if let symbol = channel.favorite.systemImage {
-                Image(systemName: symbol).foregroundStyle(.pink)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .frame(maxWidth: 420)
-        .glassEffect(.regular, in: .rect(cornerRadius: 16))
-        .padding(.top, 24)
-        .allowsHitTesting(false)
-    }
-}
-
 /// A failure with Retry and Copy Details (domain and code, never a URL's query string).
 struct PlayerErrorCard: View {
     @Environment(PlayerSession.self) private var session

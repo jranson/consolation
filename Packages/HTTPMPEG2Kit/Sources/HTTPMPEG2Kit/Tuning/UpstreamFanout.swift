@@ -14,6 +14,8 @@ nonisolated final class UpstreamFanout: Sendable {
 
     private struct State {
         var subscribers: [UInt64: SubscriberQueue] = [:]
+        /// Passive listeners (`tap()`): they get the bytes but never keep the upstream open.
+        var taps: [UInt64: AsyncStream<Data>.Continuation] = [:]
         var nextID: UInt64 = 0
         var forwarder: Task<Void, Never>?
         var isEnded = false
@@ -82,6 +84,27 @@ nonisolated final class UpstreamFanout: Sendable {
         return ChannelSubscription(chunks: chunks, queue: queue, fanout: self, id: id)
     }
 
+    /// A passive listener: the upstream's bytes from now on, without holding it open (it isn't a subscriber, so the
+    /// tuner is freed as if it weren't there). The stream finishes when the upstream closes. A listener that falls
+    /// behind loses the oldest of its `limit` waiting chunks.
+    func tap(bufferingNewest limit: Int = 64) -> AsyncStream<Data> {
+        let (stream, continuation) = AsyncStream.makeStream(of: Data.self, bufferingPolicy: .bufferingNewest(limit))
+        let id: UInt64? = state.withLock { state in
+            guard !state.isEnded else { return nil }
+            defer { state.nextID &+= 1 }
+            state.taps[state.nextID] = continuation
+            return state.nextID
+        }
+        guard let id else {
+            continuation.finish()
+            return stream
+        }
+        continuation.onTermination = { [weak self] _ in
+            self?.state.withLock { $0.taps[id] = nil }
+        }
+        return stream
+    }
+
     /// Starts copying the upstream's bytes to the subscribers, off every actor.
     func start() {
         let task = Task.detached(priority: .userInitiated) { [weak self, upstream] in
@@ -107,6 +130,8 @@ nonisolated final class UpstreamFanout: Sendable {
         let queue: SubscriberQueue
         /// Set when the last subscriber left: the forwarder to stop, before the upstream closes.
         let closing: Task<Void, Never>??
+        /// The passive listeners to finish when the upstream closes.
+        var taps: [AsyncStream<Data>.Continuation] = []
     }
 
     /// Removes one subscriber; the last one out closes the upstream with the same reason.
@@ -117,38 +142,51 @@ nonisolated final class UpstreamFanout: Sendable {
                 return Removal(queue: queue, closing: nil)
             }
             state.isEnded = true
-            return Removal(queue: queue, closing: .some(state.forwarder))
+            let taps = Array(state.taps.values)
+            state.taps = [:]
+            return Removal(queue: queue, closing: .some(state.forwarder), taps: taps)
         }
         guard let removal else { return }
         Self.finish(removal.queue, reason: reason)
         guard case .some(let forwarder) = removal.closing else { return }
         forwarder?.cancel()
         upstream.cancel()
+        for tap in removal.taps { tap.finish() }
         onEnd(reason)
+    }
+
+    private struct Ending {
+        let subscribers: [SubscriberQueue]
+        let taps: [AsyncStream<Data>.Continuation]
+        let forwarder: Task<Void, Never>?
     }
 
     /// Closes the upstream and ends every subscription once.
     func end(_ reason: TunerReleaseReason) {
-        let ending: (subscribers: [SubscriberQueue], forwarder: Task<Void, Never>?)? = state.withLock { state in
+        let ending: Ending? = state.withLock { state in
             guard !state.isEnded else { return nil }
             state.isEnded = true
-            let subscribers = Array(state.subscribers.values)
+            let ending = Ending(subscribers: Array(state.subscribers.values), taps: Array(state.taps.values),
+                                forwarder: state.forwarder)
             state.subscribers = [:]
-            return (subscribers, state.forwarder)
+            state.taps = [:]
+            return ending
         }
         guard let ending else { return }
         ending.forwarder?.cancel()
         upstream.cancel()
         for queue in ending.subscribers { Self.finish(queue, reason: reason) }
+        for tap in ending.taps { tap.finish() }
         onEnd(reason)
     }
 
     private func deliver(_ data: Data) {
-        let subscribers = state.withLock { state in
+        let (subscribers, taps) = state.withLock { state in
             state.lastActivity = ContinuousClock.now
-            return Array(state.subscribers.values)
+            return (Array(state.subscribers.values), Array(state.taps.values))
         }
         for queue in subscribers { queue.push(data) }
+        for tap in taps { tap.yield(data) }
     }
 
     private static func finish(_ queue: SubscriberQueue, reason: TunerReleaseReason) {

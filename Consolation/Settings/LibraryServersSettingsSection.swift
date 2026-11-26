@@ -34,8 +34,9 @@ struct LibraryServersSettingsSection: View {
                         Image(systemName: "server.rack")
                     }
                     Spacer()
-                    Button("Remove", role: .destructive) { sources.remove(config) }
+                    Button("Remove", role: .destructive) { remove(config) }
                 }
+                ServerSignInRow(server: config.sourceID)
                 SidebarLibrarySettingsRows(source: config.sourceID)
             }
             HStack {
@@ -66,11 +67,19 @@ struct LibraryServersSettingsSection: View {
             Text("""
                 Bullpen and Plex servers share their recordings, library and live channels. Show in Sidebar gives a \
                 library its own item in the sidebar, after Library. \(AppIdentifier.name) \
-                connects only to the servers you add here, on this network. A Plex token is kept in the Keychain; \
-                find yours in Plex Web: open an item, then ⋯ › Get Info › View XML.
+                connects only to the servers you add here, on this network. A Bullpen server that asks you to sign in \
+                sends you to the sign-in provider it names; the sign-in is kept in the Keychain, like a Plex token. \
+                Find your Plex token in Plex Web: open an item, then ⋯ › Get Info › View XML.
                 """)
         }
         .task { await registry.updateStatuses() }
+    }
+
+    /// Removing a server removes its sign-in from the Keychain.
+    private func remove(_ config: BullpenSourceConfig) {
+        sources.remove(config)
+        let credentials = registry.credentials
+        Task { await credentials.removeAll(for: config.sourceID) }
     }
 
     private func search() {
@@ -120,20 +129,13 @@ struct LibraryServersSettingsSection: View {
     @concurrent
     private static func identify(_ base: URL) async throws -> BullpenSourceConfig {
         let client = BullpenClient(baseURL: base, fetcher: RemoteDocumentFetcher())
-        let catalog = try await client.catalog()
-        guard !catalog.has(BullpenVocabulary.oidcIssuer) else { throw AddError.needsSignIn }
-        let server = try await client.server(catalog)
+        // The catalog and the server's identity need no sign-in; a server that asks for one is added, then signed
+        // in to from its row.
+        let server = try await client.server(try await client.catalog())
         return BullpenSourceConfig(id: server.sourceID.raw, address: base.absoluteString, name: server.name)
     }
 
-    private nonisolated enum AddError: Error {
-        case needsSignIn
-    }
-
     private static func message(for error: any Error) -> String {
-        if case AddError.needsSignIn = error {
-            return String(localized: "This server requires sign-in, which \(AppIdentifier.name) doesn't support yet.")
-        }
         switch error as? RemoteDocumentError {
         case .status(404, _)?, .malformed?:
             return String(localized: "That address isn't a Bullpen server.")

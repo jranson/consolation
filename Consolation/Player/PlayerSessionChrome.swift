@@ -11,6 +11,9 @@ import PlaybackKit
 extension PlayerSession {
     static let chromeAutoHide: Duration = .seconds(3)
     static let bannerDuration: Duration = .seconds(4)
+    /// How long the controls stay up while one of their menus is open: time to read it and choose. A menu closes with
+    /// the controls; this is a longer wait rather than a pin, in case a menu's closing is ever missed.
+    static let menuAutoHide: Duration = .seconds(15)
 
     /// Apple TV: the controls stay up while focus is in them (no auto-hide).
     func pinControls() {
@@ -67,7 +70,12 @@ extension PlayerSession {
         timelineFocusRequested = true
     }
 
-    func showControlsBriefly() {
+    /// One of the controls' menus (Record, More) was opened: keep the controls, and so the menu, up while choosing.
+    func showControlsForMenu() {
+        showControlsBriefly(for: Self.menuAutoHide)
+    }
+
+    func showControlsBriefly(for duration: Duration = PlayerSession.chromeAutoHide) {
         #if os(tvOS)
         // Apple TV multi-view: the bar comes only with Select on the front tile, which also moves focus into it; up
         // on its own it would take the remote's input from the tiles.
@@ -78,7 +86,7 @@ extension PlayerSession {
         // Pinned (focus is in them): a press there must not start the auto-hide.
         guard !controlsPinned else { return }
         chromeTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.chromeAutoHide)
+            try? await Task.sleep(for: duration)
             guard !Task.isCancelled else { return }
             self?.controlsVisible = false
         }

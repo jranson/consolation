@@ -20,6 +20,7 @@ let package = Package(
             name: "MediaSourceKit",
             dependencies: [
                 .product(name: "PlaybackKit", package: "PlaybackKit"),
+                .product(name: "MPEGTS", package: "PlaybackKit"),
                 .product(name: "HTTPMPEG2Kit", package: "HTTPMPEG2Kit")
             ],
             swiftSettings: upcoming

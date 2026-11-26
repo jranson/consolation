@@ -62,4 +62,55 @@ final class TVRecordingTests: TVRemoteTestCase {
         XCTAssertEqual(recordButton.label, "Record")
         assertStillInTheApp("the menu doesn't leave the app")
     }
+
+    /// Opens the player over the missing-file stream with the stand-in recorder and brings focus to Record.
+    private func openRecordMenu(_ extraArguments: [String]) {
+        launch(["-ConsolationPane", "home", "-ConsolationPlayURL", "file:///ui-test/missing.mp4",
+                "-ConsolationTestRecording", "YES"] + extraArguments, waitsForPill: false)
+        XCTAssertTrue(app.buttons["player.video"].waitForExistence(timeout: 5), "the player opens")
+        Thread.sleep(forTimeInterval: Self.autoHide)
+        XCTAssertTrue(focusRecord(), "Record is in the control bar, after Mute (focused: \(focusedLabels))")
+        press(.select)
+        XCTAssertTrue(waitForFocus(on: "Record from the Start"),
+                      "the menu opens on its first choice (\(focusedLabels))")
+        press(.select)
+    }
+
+    func testATunerConflictOffersAnotherAiring() {
+        openRecordMenu(["-ConsolationTestRecordingConflict", "YES"])
+        let sheet = app.descendants(matching: .any)["recording.conflict"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 3), "the conflict sheet opens")
+        XCTAssertTrue(app.staticTexts["No Tuner Is Free"].exists, "the sheet says why")
+        XCTAssertFalse(badge.exists, "nothing records after a conflict")
+        // A focused list cell reports its label, not its button's identifier.
+        Self.settle()
+        XCTAssertTrue(focusedLabels.contains { $0.contains("9.1 TEST") },
+                      "focus starts on the other airing (\(focusedLabels))")
+        press(.select)
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 3), "choosing the airing closes the sheet")
+        XCTAssertTrue(app.descendants(matching: .any)["player.notice"].waitForExistence(timeout: 3),
+                      "a notice says the other airing is set to record")
+        XCTAssertFalse(badge.exists, "the airing on now still isn't recorded")
+        assertStillInTheApp("the sheet doesn't leave the app")
+    }
+
+    func testBackClosesTheConflictSheetWithoutRecording() {
+        openRecordMenu(["-ConsolationTestRecordingConflict", "YES"])
+        let sheet = app.descendants(matching: .any)["recording.conflict"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 3), "the conflict sheet opens")
+        press(.menu)
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 3), "Back closes the sheet")
+        XCTAssertFalse(badge.exists, "nothing records")
+        assertStillInTheApp("Back in the sheet doesn't leave the app")
+    }
+
+    func testRecordingATunerChannelOffersTheServersStream() {
+        openRecordMenu(["-ConsolationTestRecordingTuner", "YES"])
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 3), "the hand-off offer shows")
+        XCTAssertTrue(app.buttons["Watch Its Stream"].exists, "it offers the server's stream")
+        XCTAssertTrue(choose("Keep Watching Here"), "it can be declined (\(focusedLabels))")
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 3), "declining closes the offer")
+        XCTAssertEqual(recordButton.label, "Recording", "the recording goes on")
+        assertStillInTheApp("the offer doesn't leave the app")
+    }
 }

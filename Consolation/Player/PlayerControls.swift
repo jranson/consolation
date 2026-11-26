@@ -2,13 +2,15 @@
 //  PlayerControls.swift
 //  Consolation
 //
-//  The player's controls: one row of buttons, then the timeline below it. The buttons, in order: Back 10 s, Play/Pause,
+//  The player's controls: for live content the program on screen (also after rewinding), one row of buttons, then
+//  the timeline below it. The buttons, in order: Back 10 s, Play/Pause,
 //  Forward 30 s (only with more than 30 s to the live edge or the end), Go to Live (live content behind its live edge
 //  only), Stop, Mute, Record (a server's live channel its DVR can record), Multi-view, Full Screen, and "More"
 //  (captions, audio track and the rest). In multi-view they act
 //  on the target tile (the front or focused one).
 //
 
+import MediaSourceKit
 import PlaybackKit
 import PlayerKit
 import SwiftUI
@@ -31,6 +33,7 @@ struct PlayerControls: View {
         TimelineView(.periodic(from: .now, by: Self.refreshInterval)) { _ in
             let timeline = session.engine?.timeline()
             VStack(spacing: 12) {
+                if timeline?.isLive == true { ProgramLine() }
                 buttons(timeline)
                 if let timeline {
                     PlayerTimelineRow(timeline: timeline, onSeek: { position in
@@ -162,5 +165,29 @@ private struct OptionalFocus: ViewModifier {
 
     func body(content: Content) -> some View {
         if let binding { content.focused(binding) } else { content }
+    }
+}
+
+/// "Example Show: The Second One · 8:00 – 9:00 PM", for the program the picture on screen belongs to.
+private struct ProgramLine: View {
+    @Environment(PlayerSession.self) private var session
+    @Environment(PlayingProgram.self) private var playing
+
+    var body: some View {
+        if let item = session.item, playing.item == item, let program = playing.program {
+            HStack(spacing: 6) {
+                Text(program.fullTitle).fontWeight(.semibold).lineLimit(1)
+                Text(times(program)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+            }
+            .font(.callout)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("player.program")
+        }
+    }
+
+    private func times(_ program: ChannelGuide.Programme) -> String {
+        let style = Date.FormatStyle.dateTime.hour().minute()
+        return "\(program.start.formatted(style)) – \(program.end.formatted(style))"
     }
 }

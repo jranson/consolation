@@ -26,7 +26,7 @@ final class PlayerMediaSessionItem: MediaSessionRepresentable {
 
     var content: (any MediaContentRepresentable)? {
         guard let item = session.item else { return nil }
-        let names = item.nowPlayingNames
+        let names = item.nowPlayingNames(program: session.programTitle(item))
         var content = GenericContent(id: item.id, title: names.title, subtitle: names.subtitle, type: .video,
                                      duration: item.isLive ? .live : nil, artwork: nil)
         content.isExcludedFromSuggestions = true

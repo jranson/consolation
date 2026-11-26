@@ -62,3 +62,17 @@ extension View {
             .focusEffectDisabled()
     }
 }
+
+extension View {
+    /// On the content of a controls menu: while the menu is open the controls stay up long enough to choose from it
+    /// (they hide after 3 s otherwise, and the menu closes with them), and hide on their own again once it closes.
+    /// Apple TV pins the controls while focus is in them.
+    func keepsControlsWhileOpen(_ session: PlayerSession) -> some View {
+        #if os(tvOS)
+        self
+        #else
+        onAppear { session.showControlsForMenu() }
+            .onDisappear { session.showControlsBriefly() }
+        #endif
+    }
+}
