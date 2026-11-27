@@ -58,9 +58,16 @@ extension PlayerSession {
         controlsFocusRequest += 1
     }
 
+    /// A Play/Pause from the remote or the system's remote commands may belong to something over the player (Logo
+    /// Watch's box, which it confirms): true when it was taken there, and playback must be left alone.
+    func remotePlayPauseIsTaken() -> Bool {
+        playPauseTaker?() == true
+    }
+
     /// Apple TV's Play/Pause in the player: pause or play, and bring up the controls with focus on the timeline, ready
     /// to scrub; without a timeline (a stream that can't seek), on Play/Pause.
     func playPauseFromRemote() {
+        guard !remotePlayPauseIsTaken() else { return }
         togglePause()
         guard engine?.timeline() != nil else {
             requestControlsFocus()

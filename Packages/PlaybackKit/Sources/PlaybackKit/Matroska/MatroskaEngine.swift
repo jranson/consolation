@@ -38,7 +38,11 @@ public final class MatroskaEngine: PlaybackEngine, LivePlaybackControlling, Audi
     }
 
     public var volume: Float = 1 {
-        didSet { pipeline?.renderer.volume = volume }
+        didSet { pipeline?.renderer.volume = volume * automaticGain }
+    }
+
+    public var automaticGain: Float = 1 {
+        didSet { pipeline?.renderer.volume = volume * automaticGain }
     }
 
     @ObservationIgnored private let makeSource: @Sendable () -> any ByteSource
@@ -69,7 +73,7 @@ public final class MatroskaEngine: PlaybackEngine, LivePlaybackControlling, Audi
         state = .connecting
         let renderer = SampleRenderer(videoRenderer: layer.sampleBufferRenderer, frameTap: frameTapHub)
         renderer.isMuted = isMuted
-        renderer.volume = volume
+        renderer.volume = volume * automaticGain
         let pipeline = MatroskaPipeline(source: makeSource(), ring: MemoryByteRing(capacity: bufferBytes),
                                         renderer: renderer, preferredLanguage: preferredLanguage, tier: decodeTier,
                                         playsAudio: playsAudio) { [weak self] event in

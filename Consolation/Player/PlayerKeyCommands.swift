@@ -81,8 +81,7 @@ private struct PlayerKeyCommandsModifier: ViewModifier {
                 return .handled
             }
             .onKeyPress("m") {
-                session.engine?.isMuted.toggle()
-                session.showControlsBriefly()
+                session.toggleMute()
                 return .handled
             }
             .onKeyPress(.escape) {

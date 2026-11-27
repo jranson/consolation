@@ -52,6 +52,8 @@ final class AppModel {
     let guide: GuideModel
     /// The program the picture on screen belongs to (the banner and Now Playing).
     let playingProgram: PlayingProgram
+    /// Logo Watch: muting by a logo's presence or absence (the player's More menu).
+    let logoWatch: LogoWatchController
     /// The XMLTV guide the user gave an address for (Settings › Live TV).
     let xmltvGuide = XMLTVGuideStore()
     /// The guide broadcasters send over the air, read from any whole multiplex a tuner delivers.
@@ -105,6 +107,8 @@ final class AppModel {
                                           needsGuideFirst: { [registry, xmltvGuide] in
                                               registry.hasLibrarySource || xmltvGuide.url != nil
                                           }, hasTuners: { [sources] in !sources.hdHomeRuns.isEmpty })
+        logoWatch = LogoWatchController(session: session)
+        logoWatch.start()
         playingProgram = PlayingProgram(session: session, guide: guide, recordings: recordings)
         session.programTitle = { [playingProgram] item in playingProgram.title(for: item) }
         nowPlayingInfo = NowPlayingInfoController(session: session)
@@ -187,6 +191,7 @@ extension View {
             .environment(app.recordings)
             .environment(app.guide)
             .environment(app.playingProgram)
+            .environment(app.logoWatch)
             .environment(app.xmltvGuide)
             .environment(app.hostedVideos)
             .environment(app.registry)

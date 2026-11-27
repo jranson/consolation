@@ -2,17 +2,22 @@
 //  PlayerMoreMenu.swift
 //  Consolation
 //
-//  The controls' "More" (…) menu: captions and the audio track, then the less frequent actions (Picture in Picture,
-//  Exit or Restore Multi-view, the technical stats).
+//  The controls' "More" (…) menu: captions and the audio track, Logo Watch, then the less frequent actions (Picture
+//  in Picture, Exit or Restore Multi-view, the technical stats).
 //
 
 import PlaybackKit
 import PlayerKit
 import SwiftUI
 
-struct PlayerMoreMenu: View {
+/// Equatable (it has no inputs), so the controls' twice-a-second timeline doesn't rebuild it: a rebuilt menu
+/// flickers while it is open. What it reads (the session, the engine, Logo Watch) still updates it.
+struct PlayerMoreMenu: View, Equatable {
+    nonisolated static func == (lhs: PlayerMoreMenu, rhs: PlayerMoreMenu) -> Bool { true }
+
     @Environment(PlayerSession.self) private var session
     @Environment(PlaybackPreferences.self) private var preferences
+    @Environment(LogoWatchController.self) private var logoWatch
     /// The same setting as the capture viewer's Video Stats.
     @AppStorage(VideoStatsUserDefaults.showStatsKey) private var showVideoStats = false
 
@@ -20,6 +25,7 @@ struct PlayerMoreMenu: View {
         Menu {
             captionItems
             audioTrackItems
+            logoWatchItems
             Section {
                 if session.canPictureInPicture {
                     Button(session.isPictureInPictureActive ? "Exit Picture in Picture" : "Picture in Picture",
@@ -80,6 +86,41 @@ struct PlayerMoreMenu: View {
                     check(track.displayName, track.id == selector.selectedAudioTrackID) {
                         selector.selectAudioTrack(id: track.id)
                     }
+                }
+            }
+        }
+    }
+
+    /// Finding logos to mute by (or marking one by hand), and changing a watch already set up, turning it off or
+    /// back on (its logos are kept), or removing it and its logos to start over.
+    @ViewBuilder private var logoWatchItems: some View {
+        if logoWatch.canDetect {
+            Section("Logo Watch") {
+                Button("Auto-detect Logos for Muting", systemImage: "viewfinder") {
+                    session.hideControls()
+                    logoWatch.detect()
+                }
+                .accessibilityIdentifier("player.logoWatch.detect")
+                Button("Mark a Logo by Hand", systemImage: "crop") {
+                    session.hideControls()
+                    logoWatch.drawBox()
+                }
+                .accessibilityIdentifier("player.logoWatch.drawBox")
+                if logoWatch.hasSavedWatch {
+                    Button("Edit Logo Watch", systemImage: "slider.horizontal.3") {
+                        session.hideControls()
+                        logoWatch.edit()
+                    }
+                    .accessibilityIdentifier("player.logoWatch.edit")
+                    Button(logoWatch.isEnabled ? "Turn Off Logo Watch" : "Turn On Logo Watch",
+                           systemImage: logoWatch.isEnabled ? "speaker.wave.2" : "speaker.slash") {
+                        logoWatch.setEnabled(!logoWatch.isEnabled)
+                    }
+                    .accessibilityIdentifier("player.logoWatch.toggle")
+                    Button("Remove Logo Watch", systemImage: "trash", role: .destructive) {
+                        logoWatch.removeWatch()
+                    }
+                    .accessibilityIdentifier("player.logoWatch.remove")
                 }
             }
         }

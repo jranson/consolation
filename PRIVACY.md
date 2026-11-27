@@ -69,6 +69,8 @@ Quick Play history stays on your device and can be cleared in Settings. For a lo
 
 Where you stopped in videos that aren't live (for Home's Continue Watching) also stays on your device, never for live channels. Positions of Quick Play videos are kept only while Quick Play history is on, and clearing the history removes them. Home keeps a copy of its shelves in your device's caches so it can show them at once. It holds channel and video names and the names of the servers they come from, never full stream addresses or passwords. A Quick Play video's name is the last part of its address; Consolation shows the server's name instead when that part looks like a token, but it can't recognize every token, which is one reason the Quick Play History shelf is off by default.
 
+Logo Watch (the player's "Auto-detect Logos for Muting" and "Mark a Logo by Hand") analyzes the picture on your device to find logos and to decide when to mute. It saves only where each logo it found or you marked sits and the outline of its edges, never a picture, under the channel or, for a stream address, a hash of the address without its query. "Remove Logo Watch" in the same menu deletes what was saved for the channel. Nothing about it leaves your device.
+
 ## Changes
 
 We may update this policy occasionally, but will never snoop on you or collect analytics. The "Last updated" date at the top reflects the latest version.

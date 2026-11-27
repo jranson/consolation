@@ -18,6 +18,7 @@ struct RootView: View {
     @Environment(HostedVideoPlayer.self) var hostedVideos
     @Environment(QuickPlayHistory.self) private var history
     @Environment(LiveTVModel.self) var liveTV
+    @Environment(LogoWatchController.self) private var logoWatch
     @Environment(\.scenePhase) var scenePhase
     /// tvOS, iPad and iPhone: the pill item with focus, if the pill has it.
     @FocusState var pillFocus: ShellItem?
@@ -130,6 +131,8 @@ struct RootView: View {
         #if os(tvOS)
         .focusTrace()
         .onPlayPauseCommand {
+            // Logo Watch's box takes Play/Pause while it is drawn, whichever way the press arrives.
+            guard !session.remotePlayPauseIsTaken() else { return }
             // Play/Pause dismisses the mini player on Apple TV. Home's Etagere hears it first and asks the same rule.
             if ShellModel.playPauseDismissesMiniPlayer(isPlaying: session.isActive, selection: shell.selection) {
                 session.stop()
@@ -145,6 +148,8 @@ struct RootView: View {
         let showsEmbed = inPlayer && hostedVideos.isActive
         // The player and the Capture Card viewer fill the window; the pill floats over them.
         let fillsWindow = (inPlayer && !showsEmbed) || shell.selection == .captureCard
+        // Logo Watch's box: a frozen picture fills the window, and the video goes on in the mini player's size.
+        let isFraming = inPlayer && logoWatch.phase == .framing && session.videoWindow == shell.id
         ZStack(alignment: layout == .compact ? .bottom : .leading) {
             pane
                 // tvOS: the pane is its own focus section.
@@ -157,20 +162,25 @@ struct RootView: View {
                 // Back in a pane opens the menu (Apple Music's pattern). While the menu is open the content takes no
                 // focus, so only up and down move, within the menu.
                 .onExitCommand { shell.focusPill() }
-                .disabled(isMenuOpen)
+                .disabled(isMenuOpen || isFraming)
                 #endif
+            if isFraming { LogoWatchFramerBackdrop().transition(.opacity) }
             // One video surface for the whole app: full size in Now Playing, the mini player elsewhere.
-            PlayerSurfaceContainer(isMini: !inPlayer)
-                .disabled(isMenuOpen)
+            PlayerSurfaceContainer(isMini: !inPlayer || isFraming, isFraming: isFraming)
+                .disabled(isMenuOpen || isFraming)
             // The player's chrome goes with the video; another window's Now Playing shows only where it plays.
             if inPlayer, !showsEmbed, session.videoWindow == shell.id || !session.isActive {
                 NowPlayingChrome()
-                    .disabled(isMenuOpen)
+                    .disabled(isMenuOpen || isFraming)
+                    // Drags over the frozen picture go to the box below. (Not hidden with `opacity`: under it the
+                    // controls' buttons stopped taking taps.)
+                    .allowsHitTesting(!isFraming)
             }
+            if isFraming { LogoWatchFramerControls() }
             #if os(tvOS)
             televisionMenu(inPlayer: inPlayer)
             #else
-            if showsPill {
+            if showsPill, !isFraming {
                 PillSidebar(items: shell.visibleItems, selection: $shell.selection, title: shell.title(for:),
                             image: shell.systemImage(for:),
                             axis: layout == .compact ? .horizontal : .vertical,

@@ -43,6 +43,10 @@ public extension PlaybackEngine {
         get { 1 }
         set {} // swiftlint:disable:this unused_setter_value
     }
+    var automaticGain: Float {
+        get { 1 }
+        set {} // swiftlint:disable:this unused_setter_value
+    }
 }
 
 nonisolated public extension ByteSource {

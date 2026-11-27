@@ -94,6 +94,7 @@ public final class AVPlayerEngine: PlaybackEngine {
     public var volume: Float = 1 {
         didSet { applyVolume() }
     }
+    public var automaticGain: Float = 1 { didSet { applyVolume() } }
 
     /// The AVPlayerLayer showing the video (`.resizeAspect`); the same object for the engine's life.
     @ObservationIgnored public let playerLayer: AVPlayerLayer

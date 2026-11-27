@@ -65,13 +65,17 @@ final class NowPlayingInfoController {
 
     private func registerCommands() {
         let center = MPRemoteCommandCenter.shared()
-        add(center.togglePlayPauseCommand) { $0.session.togglePause() }
+        add(center.togglePlayPauseCommand) { controller in
+            if !controller.session.remotePlayPauseIsTaken() { controller.session.togglePause() }
+        }
         add(center.playCommand) { controller in
+            guard !controller.session.remotePlayPauseIsTaken() else { return }
             if controller.session.engine?.state == .paused || controller.session.tunerReleased {
                 controller.session.togglePause()
             }
         }
         add(center.pauseCommand) { controller in
+            guard !controller.session.remotePlayPauseIsTaken() else { return }
             if controller.session.engine?.state == .playing { controller.session.togglePause() }
         }
         add(center.nextTrackCommand) { $0.session.channelUp() }

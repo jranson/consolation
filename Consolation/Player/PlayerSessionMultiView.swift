@@ -154,6 +154,13 @@ extension PlayerSession {
         displayReady(view)
     }
 
+    /// The Mute button and the M key: the user's own mute, unless Logo Watch has the sound off, in which case the
+    /// press brings it back for this break.
+    func toggleMute() {
+        if muteOverride?() != true { engine?.isMuted.toggle() }
+        showControlsBriefly()
+    }
+
     // MARK: - Captions
 
     /// The C key: live MPEG-TS captions follow the saved preference; AVPlayer content toggles its rendition

@@ -47,7 +47,9 @@ final class PlayerMediaSessionItem: MediaSessionRepresentable {
     var commands: [MediaCommand] {
         let isChannel = session.currentChannel != nil
         return [
-            .togglePlayPause { [weak self] in self?.session.togglePause() },
+            .togglePlayPause { [weak self] in
+                if self?.session.remotePlayPauseIsTaken() == false { self?.session.togglePause() }
+            },
             .play { [weak self] in self?.resumeIfPaused() },
             .pause { [weak self] in self?.pauseIfPlaying() },
             .stop { [weak self] in self?.session.stop() },
@@ -57,10 +59,12 @@ final class PlayerMediaSessionItem: MediaSessionRepresentable {
     }
 
     private func resumeIfPaused() {
+        guard !session.remotePlayPauseIsTaken() else { return }
         if session.engine?.state == .paused || session.tunerReleased { session.togglePause() }
     }
 
     private func pauseIfPlaying() {
+        guard !session.remotePlayPauseIsTaken() else { return }
         if session.engine?.state == .playing { session.togglePause() }
     }
 }

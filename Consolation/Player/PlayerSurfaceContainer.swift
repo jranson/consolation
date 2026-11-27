@@ -16,9 +16,13 @@ struct PlayerSurfaceContainer: View {
     @Environment(PlayerSession.self) private var session
     @Environment(ShellModel.self) private var shell
     @Environment(PlaybackPreferences.self) private var preferences
+    @Environment(LogoWatchController.self) private var logoWatch
 
     /// True for the lower-right mini player, false for the full Now Playing area.
     let isMini: Bool
+    /// Logo Watch's box is being drawn over a frozen picture: the video is the small live one beside the box. It
+    /// takes no input, keeps clear of the box, and hides when the box leaves it no room.
+    var isFraming = false
 
     /// This view's size: the whole player area, mini player or not.
     @State private var areaSize: CGSize?
@@ -30,19 +34,24 @@ struct PlayerSurfaceContainer: View {
     var body: some View {
         GeometryReader { proxy in
             if !session.multiView.isEmpty, session.videoWindow == shell.id {
-                let rect = frame(in: proxy.size)
+                let beside = isFraming ? logoWatch.pipFrame(in: proxy.size, size: Self.miniSize,
+                                                             inset: Self.miniInset,
+                                                             top: proxy.safeAreaInsets.top) : nil
+                let rect = beside ?? frame(in: proxy.size)
                 surface
                     .clipShape(.rect(cornerRadius: isMini ? Self.miniCornerRadius : 0))
                     .overlay {
                         if isMini {
                             RoundedRectangle(cornerRadius: Self.miniCornerRadius).strokeBorder(.white.opacity(0.18))
-                            MiniPlayerChrome()
+                            if !isFraming { MiniPlayerChrome() }
                         }
                     }
                     .frame(width: rect.width, height: rect.height)
                     .position(x: rect.midX, y: rect.midY)
                     // The full player's own chrome takes input for one stream; the tiles take it in multi-view.
-                    .allowsHitTesting(isMini || session.isMultiView)
+                    .allowsHitTesting(!isFraming && (isMini || session.isMultiView))
+                    .opacity(isFraming && beside == nil ? 0 : 1)
+                    .animation(.smooth(duration: 0.25), value: isFraming ? beside : nil)
             } else if session.isActive, !isMini {
                 PlayingElsewhere(fills: shell.fillsView, window: shell.id)
             }
@@ -169,8 +178,7 @@ private struct MultiViewPlayerKeys: ViewModifier {
             .onKeyPress(keys: [.space, "k"]) { _ in handled { session.togglePause() } }
             .onKeyPress("m") {
                 handled {
-                    session.engine?.isMuted.toggle()
-                    session.showControlsBriefly()
+                    session.toggleMute()
                 }
             }
             .onKeyPress("c") { handled { session.toggleCaptions() } }

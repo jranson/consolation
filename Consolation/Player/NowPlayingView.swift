@@ -44,6 +44,7 @@ struct NowPlayingChrome: View {
     @Environment(AdBreakSkipper.self) private var adBreaks
     @Environment(PlaybackPreferences.self) private var preferences
     @Environment(ShellModel.self) private var shell
+    @Environment(LogoWatchController.self) private var logoWatch
     @FocusState private var focused: Bool
     /// Apple TV: the controls' Play/Pause button has focus.
     @FocusState private var controlsFocused: Bool
@@ -106,14 +107,15 @@ struct NowPlayingChrome: View {
         .animation(.smooth(duration: 0.25), value: session.jumps.current == nil)
         #endif
         .overlay(alignment: .top) {
-            if session.bannerVisible, let channel = session.currentChannel {
+            // Nothing of the player's shows over Logo Watch's frozen picture.
+            if session.bannerVisible, logoWatch.phase != .framing, let channel = session.currentChannel {
                 ChannelBanner(channel: channel)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         #if !os(tvOS)
         .overlay(alignment: .bottom) {
-            if session.controlsVisible, session.isActive {
+            if session.controlsVisible, session.isActive, logoWatch.phase != .framing {
                 PlayerControls()
                     .transition(.opacity)
             }
@@ -140,6 +142,7 @@ struct NowPlayingChrome: View {
         // Outside the focusable video, so the remote can move focus to it.
         .skipCommercials(videoFocus: $focused)
         .liveRecording()
+        .logoWatch()
         #if os(tvOS)
         // Outside the focusable video, so the remote can move focus into them (a focus section of their own).
         .overlay(alignment: .bottom) { remoteControls }
@@ -218,7 +221,7 @@ extension NowPlayingChrome {
 
     #if os(tvOS)
     @ViewBuilder fileprivate var remoteControls: some View {
-        if session.controlsVisible, session.isActive {
+        if session.controlsVisible, session.isActive, logoWatch.phase != .framing {
             PlayerControls(playPauseFocus: $controlsFocused)
                 .focusSection()
                 // Back in the controls hides them and returns to the video; Back there goes on to the pill.

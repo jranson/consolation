@@ -41,10 +41,10 @@ extension AVPlayerEngine {
         item.preferredPeakBitRate = limits.peakBitRate
     }
 
-    /// `volume` while the tile plays audio, else 0. `isMuted` (the user's mute) stays separate. A tone-mapped split's
+    /// `volume` times `automaticGain` while the tile plays audio, else 0. `isMuted` (the user's mute) stays separate. A tone-mapped split's
     /// sound comes from its audio player.
     func applyVolume() {
-        let level = playsAudio ? min(max(volume, 0), 1) : 0
+        let level = playsAudio ? min(max(volume * automaticGain, 0), 1) : 0
         player.volume = level
         follower?.audioPlayer.volume = level
     }

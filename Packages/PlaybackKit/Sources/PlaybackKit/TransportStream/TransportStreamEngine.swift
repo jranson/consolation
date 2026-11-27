@@ -75,7 +75,13 @@ public final class TransportStreamEngine: PlaybackEngine, LivePlaybackControllin
 
     public var volume: Float = 1 {
         didSet {
-            pipeline?.renderer.volume = volume
+            pipeline?.renderer.volume = volume * automaticGain
+        }
+    }
+
+    public var automaticGain: Float = 1 {
+        didSet {
+            pipeline?.renderer.volume = volume * automaticGain
         }
     }
 
@@ -187,7 +193,7 @@ public final class TransportStreamEngine: PlaybackEngine, LivePlaybackControllin
         }
         let renderer = SampleRenderer(videoRenderer: layer.sampleBufferRenderer, frameTap: frameTapHub)
         renderer.isMuted = isMuted
-        renderer.volume = volume
+        renderer.volume = volume * automaticGain
         let pipeline = TransportStreamPipeline(source: makeSource(), ring: ring, renderer: renderer,
                                                preferredLanguage: preferredLanguage, tier: decodeTier,
                                                playsAudio: playsAudio) { [weak self] event in

@@ -84,6 +84,12 @@ extension RootView {
                     .padding(.trailing, Self.tvPillInset)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .transition(.opacity)
+            } else if !isMenuOpen, inPlayer {
+                // Logo Watch reading pictures, or holding the sound off.
+                LogoWatchPill()
+                    .padding(.trailing, Self.tvPillInset)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

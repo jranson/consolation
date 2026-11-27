@@ -128,6 +128,9 @@ public protocol PlaybackEngine: AnyObject, Observable {
     var playsAudio: Bool { get set }
     /// Audio volume from 0 to 1, for crossfades between tiles. Independent of `isMuted`.
     var volume: Float { get set }
+    /// A second volume from 0 to 1 that multiplies `volume`, for sound an automatic feature turns down (Logo
+    /// Watch). Independent of `volume` (multi-view's crossfades set that) and of `isMuted` (the user's mute).
+    var automaticGain: Float { get set }
 
     // Timeline (PlaybackTimeline.swift has defaults for engines that can't seek).
     /// The reachable range and the position now, or nil when the stream can't seek (yet). Cheap enough to call a few

@@ -72,13 +72,12 @@ struct PlayerControls: View {
             }
             controlButton("stop.fill", label: "Stop") { session.stop() }
             controlButton(isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill", label: isMuted ? "Unmute" : "Mute") {
-                session.engine?.isMuted.toggle()
-                session.showControlsBriefly()
+                session.toggleMute()
             }
             RecordMenu()
             multiViewButton
             fullScreenButton
-            PlayerMoreMenu()
+            PlayerMoreMenu().equatable()
         }
     }
 
