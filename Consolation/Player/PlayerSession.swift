@@ -93,8 +93,8 @@ final class PlayerSession {
     /// tvOS: the on-screen number pad the remote's 123 button opens.
     var numberPadVisible = false
     @ObservationIgnored var chromeTask: Task<Void, Never>?
-    /// Apple TV: Play/Pause asked for the controls with focus on the timeline; the scrubber takes it and clears this.
-    var timelineFocusRequested = false
+    /// What of the controls shows, and what in them takes focus (PlayerSessionChrome.swift).
+    let chrome = PlayerChromeState()
     /// Apple TV: focus is in the controls, so they don't hide on their own, and the video behind them takes no
     /// focus (a left or right press on the timeline otherwise moved focus to it, cancelling the scrub).
     var controlsPinned = false
@@ -105,7 +105,6 @@ final class PlayerSession {
     /// Logo Watch: asked first on Mute; true when it took the press (`toggleMute()`).
     @ObservationIgnored var muteOverride: (() -> Bool)?
     @ObservationIgnored var playPauseTaker: (() -> Bool)?
-    static let digitCommitDelay: Duration = .milliseconds(1_500)
 
     /// - Parameter capacity: whether a source can feed one more tile (the tuner broker); nil allows any within the
     ///   tile budget.

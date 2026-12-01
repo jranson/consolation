@@ -46,10 +46,14 @@ struct NowPlayingChrome: View {
     @Environment(ShellModel.self) private var shell
     @Environment(LogoWatchController.self) private var logoWatch
     @FocusState private var focused: Bool
-    /// Apple TV: the controls' Play/Pause button has focus.
-    @FocusState private var controlsFocused: Bool
+    /// Apple TV: the button of the controls with focus, and the one that had it last (Select brings the controls
+    /// up with focus there: after Mute, two presses of Select unmute).
+    @FocusState private var controlsFocus: PlayerControlID?
+    @State private var lastControl = PlayerControlID.playPause
     /// Apple TV: Select asked for the controls before they were on screen; focus them as they appear.
     @State private var focusControlsWhenShown = false
+
+    private var isFraming: Bool { logoWatch.phase == .framing }
 
     private var videoAspect: CGFloat {
         guard let info = session.engine?.streamInfo, let width = info.width, let height = info.height,
@@ -132,21 +136,43 @@ struct NowPlayingChrome: View {
         .onContinuousHover { phase in
             if case .active = phase { session.showControlsBriefly() }
         }
+        .hidesParkedPointer(isEnabled: session.isActive && !isFraming)
         #endif
-        // With several tiles, PlayerKit's tile input takes the keys and the remote instead.
-        .playerKeyCommands(session: session, isEnabled: !session.isMultiView && !session.controlsPinned, onBack: back,
-                           onSelect: showControlsFromRemote)
+        // With several tiles, PlayerKit's tile input takes the keys and the remote instead; while Logo Watch's box is
+        // drawn, the box takes them (arrows move it and must not jump or change channels).
+        .playerKeyCommands(session: session, isEnabled: !session.isMultiView && !session.controlsPinned && !isFraming,
+                           onBack: back, onSelect: showControlsFromRemote)
+        #if !os(tvOS)
+        .onChange(of: isFraming) { _, framing in
+            if !framing, !shell.pillHasFocus { focused = true }
+        }
+        #endif
         // Multi-view: the chrome takes no focus at all (as a focus target over the tiles it kept the focus engine
         // from moving between them).
         .modifier(ChromeFocus(focused: $focused, isEnabled: !session.isMultiView))
         // Outside the focusable video, so the remote can move focus to it.
         .skipCommercials(videoFocus: $focused)
+        .recordChoices()
         .liveRecording()
         .logoWatch()
         #if os(tvOS)
         // Outside the focusable video, so the remote can move focus into them (a focus section of their own).
         .overlay(alignment: .bottom) { remoteControls }
         .onChange(of: focused) { _, videoFocused in controlsFocusChanged(videoFocused: videoFocused) }
+        .onChange(of: controlsFocus) { _, control in
+            if let control, control != .retry { lastControl = control }
+        }
+        .onChange(of: session.isActive) { _, active in
+            if !active { lastControl = .playPause }
+        }
+        // A touch resting on the remote: the timeline alone, with focus. It goes on its own, back to the video.
+        .remoteTouchPeek(isEnabled: focused && session.isActive && !session.isMultiView && !session.controlsPinned
+                         && !shell.pillHasFocus && !session.numberPadVisible) { session.peekTimeline() }
+        .onChange(of: session.controlsVisible) { _, visible in
+            if !visible, session.chrome.timelineOnly, !focused, !shell.pillHasFocus {
+                Task { @MainActor in focused = true }
+            }
+        }
         // The menu taking focus (Back on the video) puts the controls away with the video behind it.
         .onChange(of: shell.pillHasFocus) { _, pillFocused in
             if pillFocused, session.controlsVisible { session.hideControls() }
@@ -158,7 +184,7 @@ struct NowPlayingChrome: View {
         .onAppear {
             // Not while the pill has focus (Apple TV: moving through the pill selects Now Playing).
             if !shell.pillHasFocus { focused = true }
-            if session.isActive { session.showControlsBriefly() }
+            if session.isActive { session.showControlsOnArrival() }
         }
         // tvOS: the 123 button's number pad sits outside the focusable player so its keys can take focus.
         .overlay {
@@ -210,19 +236,32 @@ extension NowPlayingChrome {
         !session.isMultiView || session.multiView.mode?.foregroundTile != nil
     }
 
-    /// Apple TV: Select on the video brings the controls up and moves focus to Play/Pause; they stay up while focus
-    /// is in them. Elsewhere Select doesn't reach here (taps and clicks show the controls).
+    /// Apple TV: Select on the video brings the controls up and moves focus to the button that had it last
+    /// (Play/Pause at first); they stay up while focus is in them. Elsewhere Select doesn't reach here (taps and
+    /// clicks show the controls).
     fileprivate func showControlsFromRemote() {
         guard session.isActive else { return }
         let showing = session.controlsVisible
         session.pinControls()
-        if showing { controlsFocused = true } else { focusControlsWhenShown = true }
+        if showing { focusLastControl() } else { focusControlsWhenShown = true }
+    }
+
+    /// Focus goes to the button that had it last, or to Play/Pause when that one isn't there now (Go to Live once
+    /// live). Asked again for a moment: buttons that are just appearing don't take focus yet.
+    fileprivate func focusLastControl() {
+        Task { @MainActor in
+            for control in [lastControl, lastControl, .playPause, .playPause] {
+                controlsFocus = control
+                try? await Task.sleep(for: .milliseconds(80))
+                if controlsFocus == control { return }
+            }
+        }
     }
 
     #if os(tvOS)
     @ViewBuilder fileprivate var remoteControls: some View {
         if session.controlsVisible, session.isActive, logoWatch.phase != .framing {
-            PlayerControls(playPauseFocus: $controlsFocused)
+            PlayerControls(focus: $controlsFocus)
                 .focusSection()
                 // Back in the controls hides them and returns to the video; Back there goes on to the pill.
                 .onExitCommand {
@@ -234,7 +273,7 @@ extension NowPlayingChrome {
                 .onAppear {
                     guard focusControlsWhenShown else { return }
                     focusControlsWhenShown = false
-                    Task { @MainActor in controlsFocused = true }
+                    focusLastControl()
                 }
                 // While they stay up, something must have focus, or Back would leave the app.
                 .task(id: session.controlsPinned) { await keepFocusWhilePinned() }
@@ -259,7 +298,8 @@ extension NowPlayingChrome {
             guard session.isActive, session.controlsVisible, !focused, !shell.pillHasFocus,
                   !session.numberPadVisible, !adBreaks.buttonHasFocus else { return }
             if TVFocusCheck.appHasFocus {
-                session.pinControls()
+                // Already pinned: the timeline a resting touch brought up keeps its own way of going.
+                if !session.controlsPinned { session.pinControls(timelineOnly: session.chrome.timelineOnly) }
             } else {
                 // Focus went nowhere: back to the video, and the controls hide on their own.
                 session.unpinControls()
@@ -293,77 +333,6 @@ extension NowPlayingChrome {
         shell.selection = shell.lastBrowsePane
         #endif
     }
-}
-
-/// Buffering, failure and "tuner released" overlays, driven by the engine's real state.
-struct PlayerStateOverlay: View {
-    let engine: any PlaybackEngine
-    let tunerReleased: Bool
-
-    var body: some View {
-        if tunerReleased {
-            PlayerMessage(systemImage: "pause.circle", title: "Paused. The tuner was released.",
-                          detail: "Press Play to tune again.")
-        } else {
-            switch engine.state {
-            case .connecting, .buffering:
-                ProgressView().controlSize(.large).tint(.white)
-            case .failed(let error):
-                PlayerErrorCard(error: error)
-            default:
-                EmptyView()
-            }
-        }
-    }
-}
-
-struct PlayerMessage: View {
-    let systemImage: String
-    let title: String
-    var detail: String?
-
-    var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: systemImage).font(.system(size: 44))
-            Text(title).font(.title2.bold())
-            if let detail, !detail.isEmpty {
-                Text(detail).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            }
-        }
-        .foregroundStyle(.white)
-        .padding(24)
-        .frame(maxWidth: 520)
-    }
-}
-
-/// A failure with Retry and Copy Details (domain and code, never a URL's query string).
-struct PlayerErrorCard: View {
-    @Environment(PlayerSession.self) private var session
-    let error: PlaybackError
-
-    var body: some View {
-        VStack(spacing: 14) {
-            PlayerMessage(systemImage: "exclamationmark.triangle", title: error.title, detail: details)
-            HStack(spacing: 12) {
-                Button("Retry") { session.retry() }
-                    .buttonStyle(.borderedProminent)
-                #if !os(tvOS)
-                Button("Copy Details") { copyDetails() }
-                #endif
-            }
-        }
-    }
-
-    private var details: String {
-        [error.detail, error.domain.map { "\($0) \(error.code ?? 0)" }]
-            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
-    }
-
-    #if !os(tvOS)
-    private func copyDetails() {
-        Clipboard.copy([error.title, details, BuildInfo.copyableBlob].joined(separator: "\n"))
-    }
-    #endif
 }
 
 /// `.focused(binding)` while enabled; nothing otherwise.

@@ -2,8 +2,10 @@
 //  PlayerMoreMenu.swift
 //  Consolation
 //
-//  The controls' "More" (…) menu: captions and the audio track, Logo Watch, then the less frequent actions (Picture
-//  in Picture, Exit or Restore Multi-view, the technical stats).
+//  The controls' "More" (…) menu. Each section sits behind a row of its own, so the menu stays short: Subtitles (or
+//  Captions), Audio, Logo Watch, and Multi-view while several streams play; then Picture in Picture, Restore
+//  Multi-view and the technical stats. A section's row opens a submenu: Apple TV shows it in the menu's place, the
+//  others fly it out.
 //
 
 import PlaybackKit
@@ -26,6 +28,7 @@ struct PlayerMoreMenu: View, Equatable {
             captionItems
             audioTrackItems
             logoWatchItems
+            multiViewItems
             Section {
                 if session.canPictureInPicture {
                     Button(session.isPictureInPictureActive ? "Exit Picture in Picture" : "Picture in Picture",
@@ -33,9 +36,7 @@ struct PlayerMoreMenu: View, Equatable {
                         session.togglePictureInPicture()
                     }
                 }
-                if session.isMultiView {
-                    Button("Exit Multi-view", systemImage: "rectangle.inset.filled") { session.exitMultiView() }
-                } else if session.multiViewSnapshot != nil {
+                if !session.isMultiView, session.multiViewSnapshot != nil {
                     Button("Restore Multi-view", systemImage: "square.grid.2x2.fill") { session.restoreMultiView() }
                 }
                 Button(showVideoStats ? "Hide Stats" : "Show Stats", systemImage: "chart.bar.xaxis") {
@@ -57,7 +58,7 @@ struct PlayerMoreMenu: View, Equatable {
     /// one of its subtitle renditions, drawn by the system in the user's caption style.
     @ViewBuilder private var captionItems: some View {
         if let subtitles = session.engine as? any SubtitleSelecting, !subtitles.subtitleOptions.isEmpty {
-            Section("Subtitles") {
+            section("Subtitles", systemImage: "captions.bubble") {
                 check("Off", subtitles.selectedSubtitleID == nil) { subtitles.selectSubtitle(id: nil) }
                 ForEach(subtitles.subtitleOptions) { option in
                     let name = option.isClosedCaptions ? "\(option.displayName) (CC)" : option.displayName
@@ -65,7 +66,7 @@ struct PlayerMoreMenu: View, Equatable {
                 }
             }
         } else if let captions = session.engine as? any CaptionProviding, !captions.availableCaptionServices.isEmpty {
-            Section("Captions") {
+            section("Captions", systemImage: "captions.bubble") {
                 check("Off", !preferences.captionsEnabled) { preferences.captionsEnabled = false }
                 ForEach(captions.availableCaptionServices, id: \.self) { service in
                     let selected = preferences.captionsEnabled && captions.captionService == service
@@ -81,7 +82,7 @@ struct PlayerMoreMenu: View, Equatable {
     /// For example English 5.1 or the Spanish 2.0 second audio program.
     @ViewBuilder private var audioTrackItems: some View {
         if let selector = session.engine as? any AudioTrackSelecting, selector.audioTracks.count > 1 {
-            Section("Audio") {
+            section("Audio", systemImage: "waveform") {
                 ForEach(selector.audioTracks) { track in
                     check(track.displayName, track.id == selector.selectedAudioTrackID) {
                         selector.selectAudioTrack(id: track.id)
@@ -95,7 +96,7 @@ struct PlayerMoreMenu: View, Equatable {
     /// back on (its logos are kept), or removing it and its logos to start over.
     @ViewBuilder private var logoWatchItems: some View {
         if logoWatch.canDetect {
-            Section("Logo Watch") {
+            section("Logo Watch", systemImage: "viewfinder") {
                 Button("Auto-detect Logos for Muting", systemImage: "viewfinder") {
                     session.hideControls()
                     logoWatch.detect()
@@ -124,6 +125,26 @@ struct PlayerMoreMenu: View, Equatable {
                 }
             }
         }
+    }
+
+    /// The arrangement panel (Add Tile, Replace, Move, Remove), and leaving multi-view for the target tile alone.
+    @ViewBuilder private var multiViewItems: some View {
+        if session.isMultiView {
+            section("Multi-view", systemImage: "square.grid.2x2") {
+                Button("Edit Multi-view", systemImage: "square.grid.2x2") {
+                    session.hideControls()
+                    session.multiView.present(.arrangement)
+                }
+                .accessibilityIdentifier("player.arrange")
+                Button("Exit Multi-view", systemImage: "rectangle.inset.filled") { session.exitMultiView() }
+            }
+        }
+    }
+
+    /// A section behind a row of its own.
+    private func section(_ title: LocalizedStringKey, systemImage: String,
+                         @ViewBuilder content: () -> some View) -> some View {
+        Menu(content: content) { Label(title, systemImage: systemImage) }
     }
 
     private func check(_ title: String, _ isSelected: Bool, action: @escaping () -> Void) -> some View {

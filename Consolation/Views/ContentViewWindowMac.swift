@@ -102,10 +102,6 @@ extension ContentView {
         }
     }
 
-    func updateAlwaysOnTopWindowLevel() {
-        window?.level = isViewerWindowAlwaysOnTop ? .floating : .normal
-    }
-
     /// Double-click and **Z**: fit the window to the video aspect in the visible screen.
     /// When already fit, toggles native zoom (`NSWindow.zoom`).
     func zoomWindowToVideoAspectIfPossible() {

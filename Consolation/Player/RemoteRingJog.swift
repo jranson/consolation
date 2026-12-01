@@ -2,33 +2,30 @@
 //  RemoteRingJog.swift
 //  Consolation
 //
-//  Apple TV: the ring jog on the focused timeline (RingJog.swift has the rules). UIKit only sees the clickpad's
-//  swipes and clicks, so the touch position comes from GameController's view of the Siri Remote: its micro gamepad's
-//  d-pad, switched to absolute values (where the finger is on the clickpad, not a window around the first contact)
-//  only while the timeline wants it. The previous settings and handler are put back when it doesn't, so nothing
-//  else changes. Observing the d-pad takes nothing from UIKit: clicks and swipes still reach the focus engine.
+//  Apple TV: the ring jog on the focused timeline (RingJog.swift has the rules). The touch position comes from
+//  `RemoteTouchSurface` (RemoteTouchPeek.swift), GameController's view of the Siri Remote, only while the timeline
+//  wants it.
 //
 
 #if os(tvOS)
-import GameController
 import SwiftUI
 import UIKit
 
 extension View {
-    /// Calls `onJog` with the ring jog's events while `isEnabled`; no jog begins while `canBegin` is false.
-    func remoteRingJog(isEnabled: Bool, canBegin: Bool, onJog: @escaping (RingJog.Event) -> Void) -> some View {
-        background(RingJogBridge(isEnabled: isEnabled, canBegin: canBegin, onJog: onJog).allowsHitTesting(false))
+    /// Calls `onJog` with the ring jog's events while `isEnabled`.
+    func remoteRingJog(isEnabled: Bool, onJog: @escaping (RingJog.Event) -> Void) -> some View {
+        background(RingJogBridge(isEnabled: isEnabled, onJog: onJog).allowsHitTesting(false))
     }
 }
 
-/// `CONSOLATION_FOCUS_TRACE=1` (`make run-device … TRACE=focus`) prints each jog's start and end.
+/// `CONSOLATION_FOCUS_TRACE=1` (`make run-device … TRACE=focus`) prints each jog's start and end, and for every other
+/// touch on the focused timeline where it rested and why it was no jog.
 enum RingJogTrace {
     static let isOn = ProcessInfo.processInfo.environment["CONSOLATION_FOCUS_TRACE"] == "1"
 }
 
 private struct RingJogBridge: UIViewRepresentable {
     let isEnabled: Bool
-    let canBegin: Bool
     let onJog: (RingJog.Event) -> Void
 
     func makeUIView(context: Context) -> RingJogView {
@@ -37,7 +34,6 @@ private struct RingJogBridge: UIViewRepresentable {
 
     func updateUIView(_ view: RingJogView, context: Context) {
         view.onJog = onJog
-        view.canBegin = canBegin
         view.isBridgeEnabled = isEnabled
     }
 
@@ -48,7 +44,6 @@ private struct RingJogBridge: UIViewRepresentable {
 
 private final class RingJogView: UIView {
     var onJog: ((RingJog.Event) -> Void)?
-    var canBegin = true
     var isBridgeEnabled = false {
         didSet {
             guard isBridgeEnabled != oldValue else { return }
@@ -56,99 +51,47 @@ private final class RingJogView: UIView {
         }
     }
 
-    /// A remote this view took over, with what it had before.
-    private struct Attachment {
-        let controller: GCController
-        let reportedAbsolute: Bool
-        let allowedRotation: Bool
-        let handler: GCControllerDirectionPadValueChangedHandler?
-    }
-
     private var jog = RingJog()
-    private var attached: [ObjectIdentifier: Attachment] = [:]
-    private var observers: [any NSObjectProtocol] = []
+    private var token: UUID?
     /// The remote whose finger is down (a second remote is ignored until it lifts).
     private var touching: ObjectIdentifier?
     private var holdTimer: Task<Void, Never>?
     /// Seconds moved in the current jog, for the trace.
     private var travelled = 0.0
+    /// The current touch became a jog, for the trace.
+    private var jogged = false
 
     isolated deinit {
         stop()
     }
 
     private func start() {
-        attachConnected()
-        let center = NotificationCenter.default
-        for name in [Notification.Name.GCControllerDidConnect, .GCControllerDidDisconnect] {
-            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.controllersChanged() }
-            })
+        token = RemoteTouchSurface.shared.add { [weak self] remote, xValue, yValue, isPressed in
+            self?.touched(remote, xValue: xValue, yValue: yValue, isPressed: isPressed)
         }
     }
 
     private func stop() {
-        observers.forEach(NotificationCenter.default.removeObserver)
-        observers = []
-        attached.values.forEach(Self.restore)
-        attached = [:]
+        if let token { RemoteTouchSurface.shared.remove(token) }
+        token = nil
         endTouch()
     }
 
-    private func controllersChanged() {
-        let connected = Set(GCController.controllers().map(ObjectIdentifier.init))
-        for (key, attachment) in attached where !connected.contains(key) {
-            Self.restore(attachment)
-            attached[key] = nil
-            if touching == key { endTouch() }
-        }
-        attachConnected()
-    }
-
-    private func attachConnected() {
-        GCController.controllers().forEach(attach)
-    }
-
-    /// Siri Remotes only: a touch surface (an analog d-pad) and no game controller profile. A game controller's or
-    /// an IR remote's d-pad held in one direction would look like a finger resting on the ring.
-    private func attach(_ controller: GCController) {
-        let key = ObjectIdentifier(controller)
-        guard attached[key] == nil, controller.extendedGamepad == nil, let pad = controller.microGamepad,
-              pad.dpad.isAnalog else { return }
-        attached[key] = Attachment(controller: controller, reportedAbsolute: pad.reportsAbsoluteDpadValues,
-                                   allowedRotation: pad.allowsRotation, handler: pad.dpad.valueChangedHandler)
-        controller.handlerQueue = .main
-        pad.reportsAbsoluteDpadValues = true
-        pad.allowsRotation = false
-        pad.dpad.valueChangedHandler = { [weak self] _, xValue, yValue in
-            MainActor.assumeIsolated { self?.touched(key, xValue: Double(xValue), yValue: Double(yValue)) }
-        }
-    }
-
-    private static func restore(_ attachment: Attachment) {
-        guard let pad = attachment.controller.microGamepad else { return }
-        pad.dpad.valueChangedHandler = attachment.handler
-        pad.reportsAbsoluteDpadValues = attachment.reportedAbsolute
-        pad.allowsRotation = attachment.allowedRotation
-    }
-
-    private func touched(_ key: ObjectIdentifier, xValue: Double, yValue: Double) {
-        guard let pad = attached[key]?.controller.microGamepad, touching == nil || touching == key else { return }
+    private func touched(_ key: ObjectIdentifier, xValue: Double, yValue: Double, isPressed: Bool) {
+        guard touching == nil || touching == key else { return }
         let lifted = RingJog.radius(xValue, yValue) < RingJog.liftRadius
         touching = lifted ? nil : key
-        if !canBegin { jog.blockHold() }
-        emit(jog.touch(xValue: xValue, yValue: yValue, isPressed: pad.buttonA.isPressed))
+        if lifted { traceMiss() }
+        emit(jog.touch(xValue: xValue, yValue: yValue, isPressed: isPressed))
         scheduleHoldCheck()
     }
 
     /// A resting finger sends no new positions, so a timer looks again when the hold would be long enough.
     private func scheduleHoldCheck() {
-        guard let deadline = jog.holdDeadline else {
-            holdTimer?.cancel()
-            holdTimer = nil
-            return
-        }
-        guard holdTimer == nil else { return }
+        // The deadline moves while the finger settles.
+        holdTimer?.cancel()
+        holdTimer = nil
+        guard let deadline = jog.holdDeadline else { return }
         holdTimer = Task { [weak self] in
             try? await Task.sleep(until: deadline + .milliseconds(5), clock: .continuous)
             guard !Task.isCancelled else { return }
@@ -158,9 +101,8 @@ private final class RingJogView: UIView {
     }
 
     private func checkHold() {
-        guard let key = touching, let pad = attached[key]?.controller.microGamepad else { return }
-        if !canBegin { jog.blockHold() }
-        emit(jog.holdElapsed(isPressed: pad.buttonA.isPressed))
+        guard let key = touching else { return }
+        emit(jog.holdElapsed(isPressed: RemoteTouchSurface.shared.isPressed(key)))
         scheduleHoldCheck()
     }
 
@@ -168,7 +110,15 @@ private final class RingJogView: UIView {
         holdTimer?.cancel()
         holdTimer = nil
         touching = nil
+        jogged = false
         emit(jog.reset())
+    }
+
+    /// The finger lifts: says where a touch that was no jog rested, and why it wasn't one.
+    private func traceMiss() {
+        defer { jogged = false }
+        guard RingJogTrace.isOn, !jogged, let miss = jog.miss else { return }
+        print("Timeline touch at radius \(String(format: "%.2f", jog.restRadius)), no jog: \(miss.rawValue)")
     }
 
     private func emit(_ event: RingJog.Event?) {
@@ -176,6 +126,7 @@ private final class RingJogView: UIView {
         switch event {
         case .began:
             travelled = 0
+            jogged = true
             if RingJogTrace.isOn { print("Timeline jog began") }
         case .moved(let seconds):
             travelled += seconds

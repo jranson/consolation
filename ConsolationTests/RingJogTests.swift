@@ -35,24 +35,41 @@ struct RingJogTests {
         #expect(centre.holdElapsed(isPressed: false, now: start + .seconds(2)) == nil, "inside the ring")
 
         var swipe = RingJog()
-        _ = swipe.touch(xValue: 0.75, yValue: 0, isPressed: false, now: start)
-        _ = swipe.touch(xValue: 0.75, yValue: 0.4, isPressed: false, now: start + .milliseconds(100))
-        #expect(swipe.holdElapsed(isPressed: false, now: start + .seconds(2)) == nil, "it moved: a swipe")
+        _ = swipe.touch(xValue: -0.75, yValue: 0, isPressed: false, now: start)
+        _ = swipe.touch(xValue: 0.75, yValue: 0, isPressed: false, now: start + .milliseconds(100))
+        #expect(swipe.holdElapsed(isPressed: false, now: start + .seconds(2)) == nil, "it moved far: a swipe")
+        #expect(swipe.miss == .moved)
+
+        var slow = RingJog()
+        _ = slow.touch(xValue: 0.75, yValue: 0, isPressed: false, now: start)
+        _ = slow.touch(xValue: 0.75, yValue: 0.3, isPressed: false, now: start + .milliseconds(400))
+        #expect(slow.holdElapsed(isPressed: false, now: start + .seconds(2)) == nil, "it moved after settling")
 
         var click = RingJog()
         _ = click.touch(xValue: 0.9, yValue: 0, isPressed: false, now: start)
         #expect(click.holdElapsed(isPressed: true, now: start + hold) == nil, "a click (the right edge) never jogs")
         #expect(click.holdElapsed(isPressed: false, now: start + .seconds(2)) == nil, "not until the finger lifts")
 
-        var blocked = RingJog()
-        _ = blocked.touch(xValue: 0, yValue: -0.9, isPressed: false, now: start)
-        blocked.blockHold()
-        #expect(blocked.holdElapsed(isPressed: false, now: start + hold) == nil, "a swipe was in progress")
+        #expect(click.miss == .clicked)
 
         // A lift starts over: the next resting touch may jog.
-        #expect(blocked.touch(xValue: 0, yValue: 0, isPressed: false, now: start + .seconds(1)) == nil)
-        _ = blocked.touch(xValue: -0.9, yValue: 0, isPressed: false, now: start + .seconds(2))
-        #expect(blocked.holdElapsed(isPressed: false, now: start + .seconds(2) + hold) == .began)
+        #expect(click.touch(xValue: 0, yValue: 0, isPressed: false, now: start + .seconds(3)) == nil)
+        #expect(click.miss == nil)
+        _ = click.touch(xValue: -0.9, yValue: 0, isPressed: false, now: start + .seconds(4))
+        #expect(click.miss == .tooShort)
+        #expect(click.holdElapsed(isPressed: false, now: start + .seconds(4) + hold) == .began)
+    }
+
+    @Test func aFingerSettlingAsItLandsStillBeginsAJog() {
+        // It lands short of the ring and rolls onto it: the rest counts from where it settles.
+        var jog = RingJog()
+        let settled = start + .milliseconds(120)
+        _ = jog.touch(xValue: 0.5, yValue: 0, isPressed: false, now: start)
+        #expect(jog.miss == .insideRing)
+        #expect(jog.touch(xValue: 0.75, yValue: 0.05, isPressed: false, now: settled) == nil)
+        #expect(jog.holdDeadline == settled + hold)
+        #expect(jog.holdElapsed(isPressed: false, now: start + hold) == nil, "the hold starts over")
+        #expect(jog.holdElapsed(isPressed: false, now: settled + hold) == .began)
     }
 
     @Test func clockwiseMovesForwardAtSixtySecondsATurn() throws {

@@ -8,22 +8,20 @@
 //  are disabled, so focus can't wander behind it, and ← → cycle the front tile and ↑ returns to the grid. Back pops the
 //  innermost layer, then leaves.
 //
-//  A long press of Select (0.6 s) opens the arrangement panel through a UIKit press recognizer on the window rather
-//  than a SwiftUI gesture on the button: when it recognizes, UIKit cancels the press, so the button's action does not
-//  also fire, and the gate swallows a stray release. Risk: unverified on hardware with tvOS 27; if the button still
-//  fires on release, the gate's 400 ms window covers it. The host can always open the panel from a button in its
-//  controls instead.
+//  A long press of Select opens the tile's context menu: the host's (`MultiViewInputHandlers.tileMenu`), or the
+//  arrangement panel and Exit Multi-view. It is SwiftUI's own context menu, so the long press is not also a Select.
+//  (A UIKit long-press recognizer on the window, used before, never saw the press: not on a real Siri Remote, and
+//  not in the simulator, where the press went on to act as Select.)
 //
 
 #if os(tvOS)
 import SwiftUI
-import UIKit
 
 extension View {
     func tileInput<Item>(_ input: TileInputContext<Item>, tile: TileID, isActive: Bool,
                          isForeground: Bool) -> some View {
         Button {
-            guard isActive, !input.gate.swallowsSelect() else { return }
+            guard isActive else { return }
             if input.session.select(tile) == .showControls { input.handlers.showControls(tile) }
         } label: {
             self
@@ -32,12 +30,22 @@ extension View {
         .focusEffectDisabled()
         .disabled(!isActive)
         .focused(input.focusedTile, equals: tile)
+        .contextMenu {
+            if isActive {
+                if let menu = input.handlers.tileMenu {
+                    menu(tile)
+                } else {
+                    Button("Arrange Multi-view…") { input.handlers.openArrangement(input.session) }
+                    Button("Exit Multi-view") { input.session.exitMultiView(keeping: tile) }
+                }
+            }
+        }
         .accessibilityIdentifier("multiview.tile")
     }
 
     func multiViewInput<Item>(_ input: TileInputContext<Item>, isActive: Bool) -> some View {
         modifier(RemoteMultiViewInput(session: input.session, isActive: isActive, handlers: input.handlers,
-                                      focusedTile: input.focusedTile, gate: input.gate))
+                                      focusedTile: input.focusedTile))
     }
 }
 
@@ -46,7 +54,6 @@ private struct RemoteMultiViewInput<Item: Hashable & Sendable>: ViewModifier {
     let isActive: Bool
     let handlers: MultiViewInputHandlers
     let focusedTile: FocusState<TileID?>.Binding
-    let gate: RemoteSelectGate
 
     func body(content: Content) -> some View {
         content
@@ -60,12 +67,6 @@ private struct RemoteMultiViewInput<Item: Hashable & Sendable>: ViewModifier {
             .onPlayPauseCommand {
                 guard isActive else { return }
                 handlers.playPause?()
-            }
-            .background {
-                SelectLongPressBridge(isEnabled: isActive && focusedTile.wrappedValue != nil, gate: gate) {
-                    handlers.openArrangement(session)
-                }
-                .allowsHitTesting(false)
             }
             .onChange(of: focusedTile.wrappedValue) { _, tile in
                 if let tile, isActive { session.focus(tile: tile) }
@@ -113,62 +114,6 @@ extension TileDirection {
 private struct TileButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-    }
-}
-
-/// A long press of Select anywhere in the window, while enabled.
-private struct SelectLongPressBridge: UIViewRepresentable {
-    let isEnabled: Bool
-    let gate: RemoteSelectGate
-    let action: () -> Void
-
-    func makeUIView(context: Context) -> SelectLongPressView {
-        SelectLongPressView()
-    }
-
-    func updateUIView(_ view: SelectLongPressView, context: Context) {
-        view.gate = gate
-        view.action = action
-        view.isBridgeEnabled = isEnabled
-    }
-}
-
-private final class SelectLongPressView: UIView {
-    var gate: RemoteSelectGate?
-    var action: (() -> Void)?
-    var isBridgeEnabled = false {
-        didSet { recognizer.isEnabled = isBridgeEnabled }
-    }
-
-    private lazy var recognizer: UILongPressGestureRecognizer = {
-        let recognizer = UILongPressGestureRecognizer(target: self, action: #selector(longPressed(_:)))
-        recognizer.minimumPressDuration = 0.6
-        recognizer.allowedPressTypes = [NSNumber(value: UIPress.PressType.select.rawValue)]
-        recognizer.allowedTouchTypes = []
-        // On recognition the press is cancelled for the focused button (and recognizers that can't recognize
-        // simultaneously fail), so its action doesn't fire too.
-        recognizer.cancelsTouchesInView = true
-        return recognizer
-    }()
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        recognizer.view?.removeGestureRecognizer(recognizer)
-        // Press recognizers on an ancestor of the focused view see its presses; the window is everyone's ancestor.
-        window?.addGestureRecognizer(recognizer)
-        recognizer.isEnabled = isBridgeEnabled
-    }
-
-    @objc private func longPressed(_ recognizer: UILongPressGestureRecognizer) {
-        switch recognizer.state {
-        case .began:
-            gate?.longPressBegan()
-            action?()
-        case .ended, .cancelled, .failed:
-            gate?.longPressEnded()
-        default:
-            break
-        }
     }
 }
 #endif

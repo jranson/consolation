@@ -38,19 +38,37 @@ final class TVPlayerTests: TVRemoteTestCase {
                       "Back brings the pill and focuses Now Playing's item (focused: \(focusedLabels))")
     }
 
-    /// Back while the controls were briefly up used to pin them (focus left the video before the menu said it had
-    /// it), so the next time the player opened they never hid, and the video couldn't take focus. They now hide on
-    /// their own, with the video focused.
-    func testControlsHideOnTheirOwnAfterBackWhileTheyShowed() {
+    /// The buttons don't come on their own: not while the stream is still opening (only the timeline shows, once it
+    /// plays), and not when the player opens again from the menu. The video keeps focus.
+    func testTheButtonsStayAwayUntilSelect() {
         launchInThePlayer()
-        XCTAssertTrue(app.buttons["player.playPause"].exists, "the controls show as playback starts")
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(app.buttons["player.playPause"].exists, "no buttons as the stream opens")
         press(.menu)
         XCTAssertTrue(waitForFocusID("pill.nowPlaying"), "Back opens the menu (focused: \(focusedLabels))")
         press(.select)
         XCTAssertTrue(waitForFocusID("player.video"), "choosing Now Playing focuses the video (\(focusedLabels))")
-        XCTAssertTrue(app.buttons["player.playPause"].waitForNonExistence(timeout: Self.autoHide),
-                      "the controls hide on their own")
+        XCTAssertFalse(app.buttons["player.playPause"].exists, "still no buttons")
         assertFocus("player.video", "the video keeps focus")
+    }
+
+    /// Select brings the controls back with focus on the button that had it last, so two presses of Select mute and
+    /// unmute. No Select is pressed on a control here.
+    func testSelectReturnsToTheLastFocusedControl() {
+        launchInThePlayer()
+        Thread.sleep(forTimeInterval: Self.autoHide)
+        press(.select)
+        XCTAssertTrue(waitForFocusID("player.playPause"), "the controls open on Play/Pause (\(focusedLabels))")
+        for _ in 0..<4 where focusedID != "player.mute" { press(.right) }
+        assertFocus("player.mute", "right reaches Mute")
+        XCTAssertFalse(app.descendants(matching: .any)["player.fullScreen"].exists, "Apple TV has no Full Screen")
+        XCTAssertFalse(app.buttons["player.addTile"].exists, "nor a multi-view button")
+
+        press(.menu)
+        XCTAssertTrue(app.buttons["player.playPause"].waitForNonExistence(timeout: 2), "Back hides the controls")
+        XCTAssertTrue(waitForFocusID("player.video"), "focus returns to the video (\(focusedLabels))")
+        press(.select)
+        XCTAssertTrue(waitForFocusID("player.mute"), "Select returns to Mute (\(focusedLabels))")
     }
 
     /// Left and right on a stream that can't seek do nothing: no pill, no controls, focus stays on the video.

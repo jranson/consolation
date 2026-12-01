@@ -12,8 +12,9 @@
 //  one. On Apple TV the arrows move the box (held down, faster and faster), Select switches the arrows between
 //  moving it and changing its size (about its middle, so it is centred on the logo first, by its dotted cross
 //  hairs, and then sized once), Play/Pause uses the box and Back cancels; a `RemoteButtonPad` over everything
-//  holds focus and reads the buttons. Logo Watch reads pictures meanwhile, so learning the logo is mostly done by
-//  the time the box is.
+//  holds focus and reads the buttons. With a keyboard (Mac, iPad) the arrows move the box and, with Shift, change
+//  its size, Return uses it and Esc cancels; the player gives up its keys meanwhile (`NowPlayingView`). Logo Watch
+//  reads pictures meanwhile, so learning the logo is mostly done by the time the box is.
 //
 
 import SwiftUI
@@ -188,9 +189,24 @@ struct LogoWatchFramerBackdrop: View {
 struct LogoWatchFramerControls: View {
     @Environment(LogoWatchController.self) private var logoWatch
     @Environment(ShellModel.self) private var shell
+    #if !os(tvOS)
+    @FocusState private var hasKeys: Bool
+    /// How many times the arrow held down has repeated.
+    @State private var repeats = 0
+    #endif
 
     var body: some View {
         ZStack {
+            #if !os(tvOS)
+            // Holds keyboard focus, so the arrows come here and not to the player.
+            Color.clear
+                .focusable()
+                .focusEffectDisabled()
+                .focused($hasKeys)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .onAppear { hasKeys = true }
+            #endif
             hints
                 // Away from the box, so they never cover the logo.
                 .frame(maxWidth: .infinity, maxHeight: .infinity,
@@ -203,6 +219,9 @@ struct LogoWatchFramerControls: View {
                 .ignoresSafeArea()
             #endif
         }
+        #if !os(tvOS)
+        .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow], phases: [.down, .repeat], action: arrowKey)
+        #endif
         // The box belongs to the player: leaving it closes the box.
         .onChange(of: shell.selection) { logoWatch.cancelDetection() }
     }
@@ -245,11 +264,32 @@ struct LogoWatchFramerControls: View {
     #else
     static let margin: CGFloat = 24
 
+    /// An arrow key moves the box, or with Shift changes its size (right and down grow it), faster while held.
+    private func arrowKey(_ press: KeyPress) -> KeyPress.Result {
+        let direction: LogoBox.Direction
+        switch press.key {
+        case .leftArrow: direction = .leftward
+        case .rightArrow: direction = .rightward
+        case .upArrow: direction = .upward
+        case .downArrow: direction = .downward
+        default: return .ignored
+        }
+        repeats = press.phase == .repeat ? repeats + 1 : 0
+        logoWatch.box.nudge(direction, mode: press.modifiers.contains(.shift) ? .size : .move,
+                            by: repeats == 0 ? LogoBox.firstStep : LogoBox.step(forRepeat: repeats))
+        return .handled
+    }
+
     private var hints: some View {
         VStack(spacing: 12) {
             Text("Drag the box over the logo, or draw a new one. Drag a corner to fit it.")
                 .font(.callout)
                 .multilineTextAlignment(.center)
+            #if os(macOS)
+            Text("Arrow keys move the box; with Shift they change its size.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            #endif
             HStack(spacing: 12) {
                 Button("Cancel", role: .cancel) { logoWatch.cancelDetection() }
                     .keyboardShortcut(.cancelAction)

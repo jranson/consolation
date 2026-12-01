@@ -22,13 +22,18 @@ public struct MultiViewInputHandlers {
     public var showArrangement: (() -> Void)?
     /// The remote's Play/Pause (tvOS), meant for the audible tile.
     public var playPause: (() -> Void)?
+    /// tvOS: what the context menu holds that a long press of the remote's Select opens on a tile (the host's
+    /// buttons, acting on that tile). Nil offers the arrangement panel and Exit Multi-view, as the Mac's right-click.
+    public var tileMenu: ((TileID) -> AnyView)?
 
     public init(showControls: @escaping (TileID) -> Void = { _ in }, leavePlayer: @escaping () -> Void = {},
-                showArrangement: (() -> Void)? = nil, playPause: (() -> Void)? = nil) {
+                showArrangement: (() -> Void)? = nil, playPause: (() -> Void)? = nil,
+                tileMenu: ((TileID) -> AnyView)? = nil) {
         self.showControls = showControls
         self.leavePlayer = leavePlayer
         self.showArrangement = showArrangement
         self.playPause = playPause
+        self.tileMenu = tileMenu
     }
 }
 
@@ -63,7 +68,6 @@ public struct MultiViewPlayer<Item: Hashable & Sendable, TileOverlay: View>: Vie
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var container: CGSize = .zero
-    @State private var remoteGate = RemoteSelectGate()
     @FocusState private var focusedTile: TileID?
     @FocusState private var containerFocused: Bool
 
@@ -92,7 +96,7 @@ public struct MultiViewPlayer<Item: Hashable & Sendable, TileOverlay: View>: Vie
 
     private var inputContext: TileInputContext<Item> {
         TileInputContext(session: session, handlers: handlers, focusedTile: $focusedTile,
-                         containerFocused: $containerFocused, gate: remoteGate)
+                         containerFocused: $containerFocused)
     }
 
     private var hasFocus: Bool {
@@ -279,28 +283,4 @@ struct TileInputContext<Item: Hashable & Sendable> {
     let handlers: MultiViewInputHandlers
     let focusedTile: FocusState<TileID?>.Binding
     let containerFocused: FocusState<Bool>.Binding
-    let gate: RemoteSelectGate
-}
-
-/// tvOS: a long press of Select opened the arrangement panel, so the press's release must not also act as Select.
-final class RemoteSelectGate {
-    private var suppressUntil: ContinuousClock.Instant?
-    var isLongPressing = false
-
-    func longPressBegan() {
-        isLongPressing = true
-    }
-
-    func longPressEnded() {
-        isLongPressing = false
-        suppressUntil = .now + .milliseconds(400)
-    }
-
-    /// True when a Select should be ignored (it ended a long press).
-    func swallowsSelect() -> Bool {
-        if isLongPressing { return true }
-        guard let until = suppressUntil else { return false }
-        suppressUntil = nil
-        return ContinuousClock.now < until
-    }
 }

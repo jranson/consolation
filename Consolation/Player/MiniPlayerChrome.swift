@@ -56,7 +56,7 @@ struct MiniPlayerChrome: View {
 
     private func openFullScreen() {
         shell.selection = .nowPlaying
-        session.showControlsBriefly()
+        session.showControlsOnArrival()
     }
 
     private func revealClose() {

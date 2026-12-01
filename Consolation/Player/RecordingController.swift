@@ -53,6 +53,8 @@ final class RecordingController {
     private(set) var recording: RecordingStatus?
     /// A press is being sent.
     private(set) var isSending = false
+    /// Apple TV: the long-press menu's Record asked for the choices (`recordChoices()` shows them).
+    var choosesFromMenu = false
     /// What plays comes straight from a tuner (the server's own stream of it can replace it).
     private(set) var isTunerChannel = false
     /// The recordings under way, by the server channel they record: the tiles' red dots.

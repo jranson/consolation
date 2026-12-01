@@ -25,16 +25,15 @@ final class TVRecordingTests: TVRemoteTestCase {
         return true
     }
 
-    /// Select brings up the controls; right moves along them to Record.
     /// Select brings up the controls; right moves along them to Record, just after Mute. A focused menu reports no
     /// identifier of its own on Apple TV, so Record is the unnamed element right of Mute.
     private func focusRecord() -> Bool {
         press(.select)
         guard waitForFocusID("player.playPause") else { return false }
-        for _ in 0..<4 where !focusedID.hasPrefix("speaker.") {
+        for _ in 0..<4 where focusedID != "player.mute" {
             press(.right)
         }
-        guard focusedID.hasPrefix("speaker.") else { return false }
+        guard focusedID == "player.mute" else { return false }
         press(.right)
         Self.settle()
         return focusedID.isEmpty

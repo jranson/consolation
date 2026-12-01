@@ -48,6 +48,8 @@ private struct PlayerKeyCommandsModifier: ViewModifier {
             .buttonStyle(PlayerSurfaceButtonStyle())
             .focusEffectDisabled()
             .accessibilityIdentifier("player.video")
+            // A long press of Select; not also a Select.
+            .remoteMenu()
             .onPlayPauseCommand { session.playPauseFromRemote() }
             .onMoveCommand { direction in
                 switch direction {

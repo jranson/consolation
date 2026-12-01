@@ -17,6 +17,10 @@ struct PlayerSurfaceContainer: View {
     @Environment(ShellModel.self) private var shell
     @Environment(PlaybackPreferences.self) private var preferences
     @Environment(LogoWatchController.self) private var logoWatch
+    #if os(tvOS)
+    @Environment(RecordingController.self) private var recorder
+    @AppStorage(VideoStatsUserDefaults.showStatsKey) private var showVideoStats = false
+    #endif
 
     /// True for the lower-right mini player, false for the full Now Playing area.
     let isMini: Bool
@@ -133,8 +137,21 @@ struct PlayerSurfaceContainer: View {
                 shell.selection = shell.lastBrowsePane
                 #endif
             },
-            playPause: { session.togglePause() }
+            playPause: { session.togglePause() },
+            tileMenu: tileMenu
         )
+    }
+
+    /// Apple TV: a long press of Select on a tile opens the player's menu for it (the tile has focus, so it is the
+    /// target tile).
+    private var tileMenu: ((TileID) -> AnyView)? {
+        #if os(tvOS)
+        let menu = RemoteMenu(session: session, logoWatch: logoWatch, recorder: recorder,
+                              statsAreShown: showVideoStats)
+        return { _ in AnyView(menu.items) }
+        #else
+        nil
+        #endif
     }
 
     private func frame(in size: CGSize) -> CGRect {

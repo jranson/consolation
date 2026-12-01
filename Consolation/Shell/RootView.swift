@@ -91,7 +91,7 @@ struct RootView: View {
                 session.showVideo(in: shell.id, fills: shell.fillsView)
                 // Coming from another pane, focus isn't in the controls: they show briefly and hide on their own.
                 session.unpinControls()
-                session.showControlsBriefly()
+                session.showControlsOnArrival()
             }
             if session.videoWindow == shell.id { session.isFullScreen = newValue == .nowPlaying }
             // YouTube's embed plays only while its window shows it.
@@ -119,11 +119,13 @@ struct RootView: View {
         #endif
         .onChange(of: session.engine?.state) { _, newState in
             if newState == .playing, case .url(let url) = session.item { history.record(url) }
+            if newState == .playing { session.playbackStarted() }
             PlaybackDisplayWakeLock.setActive(newState == .playing)
             nowPlayingUpdate()
         }
         #if os(macOS)
         .floatingVideoWindow(session: session, window: shell.id)
+        .alwaysOnTopWindow()
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)) { _ in
             session.stop()
         }
@@ -222,7 +224,8 @@ struct RootView: View {
     private var showsPill: Bool {
         if pillFocus != nil || shell.pillHasFocus || pillSummoned { return true }
         switch shell.selection {
-        case .nowPlaying: return session.controlsVisible || !session.isActive
+        // Not with the timeline alone (a stream starting, a touch resting on the remote).
+        case .nowPlaying: return session.controlsVisible && !session.chrome.timelineOnly || !session.isActive
         case .captureCard: return !shell.captureChromeHidden
         default: return true
         }

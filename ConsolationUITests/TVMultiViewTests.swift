@@ -80,8 +80,8 @@ final class TVMultiViewTests: TVRemoteTestCase {
         let playPause = app.buttons["player.playPause"]
         XCTAssertTrue(playPause.waitForExistence(timeout: 3), "Select on the front tile shows the controls")
         XCTAssertTrue(waitForFocusID("player.playPause"), "focus moves into the controls (focused: \(focusedLabels))")
-        XCTAssertTrue(app.buttons["player.arrange"].exists, "the controls offer Arrange Multi-view")
-        // Exit Multi-view is in the More menu and the arrangement panel.
+        XCTAssertFalse(app.buttons["player.arrange"].exists, "no multi-view button in the bar")
+        // Edit and Exit Multi-view are in the More menu.
         XCTAssertTrue(app.descendants(matching: .any)["player.more"].exists, "the controls offer the More menu")
 
         press(.menu)

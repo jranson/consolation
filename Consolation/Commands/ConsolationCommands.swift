@@ -80,9 +80,7 @@ struct ConsolationCommands: Commands {
         }
         #if os(macOS)
         Divider()
-        checkmarkButton(Text("Always on Top"), isOn: isViewerWindowAlwaysOnTop) {
-            isViewerWindowAlwaysOnTop.toggle()
-        }
+        Toggle("Always on Top", isOn: $isViewerWindowAlwaysOnTop)
         #endif
         Divider()
         Button(capture.state == .running ? "Stop Video" : "Start Video") {

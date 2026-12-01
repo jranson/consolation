@@ -46,8 +46,10 @@ struct PlayerSessionMultiViewTests {
         session.play(list[0], within: list)
         await session.addToMultiView(.channel(list[1]), channels: list)
         session.channelUp()
-        try await Task.sleep(for: PlayerSession.channelFlipDebounce + .milliseconds(200))
-        #expect(session.multiView.tiles.map(\.item) == [.channel(list[0]), .channel(list[2])])
+        // The flip waits out its debounce, then tunes: longer than that on a busy machine.
+        let flipped: [PlayingItem] = [.channel(list[0]), .channel(list[2])]
+        #expect(await waitUntil { session.multiView.tiles.map(\.item) == flipped && factory.made[1].engine.isStopped })
+        #expect(session.multiView.tiles.map(\.item) == flipped)
         #expect(factory.made[1].engine.isStopped, "the flipped tile's old stream closed")
         #expect(!factory.made[0].engine.isStopped)
 

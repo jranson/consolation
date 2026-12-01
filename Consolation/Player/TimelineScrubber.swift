@@ -26,7 +26,6 @@ struct TimelineScrubber: View {
     /// Apple TV: where the dot was when the current swipe began.
     @State private var swipeStart: Double?
     /// Apple TV: a swipe is in progress (no ring jog begins during one).
-    @State private var isSwiping = false
     /// Apple TV: the ring jog is moving the dot (its icon shows on the dot).
     @State private var isJogging = false
     /// Apple TV: the current swipe came with a jog, so it never moves the dot; the next swipe does again.
@@ -69,7 +68,7 @@ struct TimelineScrubber: View {
             }
             .accessibilityIdentifier("player.timeline")
             .onAppear(perform: takeRequestedFocus)
-            .onChange(of: session.timelineFocusRequested) { takeRequestedFocus() }
+            .onChange(of: session.chrome.timelineFocusRequested) { takeRequestedFocus() }
             .modifier(input)
     }
 
@@ -160,8 +159,8 @@ struct TimelineScrubber: View {
     /// timeline appears with them and the focus engine may not accept it yet (focus would land on the buttons), so it
     /// asks again for a moment until it has it.
     private func takeRequestedFocus() {
-        guard session.timelineFocusRequested else { return }
-        session.timelineFocusRequested = false
+        guard session.chrome.timelineFocusRequested else { return }
+        session.chrome.timelineFocusRequested = false
         Task { @MainActor in
             for _ in 0..<Self.focusAttempts {
                 isFocused = true
@@ -186,11 +185,12 @@ struct TimelineScrubber: View {
     private var input: some ViewModifier {
         #if os(tvOS)
         RemoteScrubInput(isFocused: $isFocused, isScrubbing: pending != nil, isJogging: isJogging,
-                         canJog: !isSwiping, onMove: { direction in
+                         onMove: { direction in
             pending = step(direction)
             onActivity()
         }, onSelect: {
-            if let pending { commit(pending) }
+            // With nothing to jump to, Select on the timeline alone asks for the whole controls.
+            if let pending { commit(pending) } else if session.chrome.timelineOnly { session.requestControlsFocus() }
         }, onCancel: cancel, onFocusLost: focusLost, onPan: panned, onJog: jogged)
         #else
         EmptyModifier()
@@ -213,17 +213,14 @@ struct TimelineScrubber: View {
             isFocused = true
             return
         }
-        isSwiping = false
         cancel()
     }
 
     private func panned(_ phase: RemotePanPhase, _ travel: CGFloat) {
         switch phase {
         case .ended:
-            isSwiping = false
             return
         case .began:
-            isSwiping = true
             if !isJogging { swipeHeldByJog = false }
         case .changed:
             break
@@ -262,8 +259,6 @@ private struct RemoteScrubInput: ViewModifier {
     let isFocused: FocusState<Bool>.Binding
     let isScrubbing: Bool
     let isJogging: Bool
-    /// No ring jog may begin (a swipe is in progress).
-    let canJog: Bool
     let onMove: (Double) -> Void
     let onSelect: () -> Void
     let onCancel: () -> Void
@@ -287,7 +282,7 @@ private struct RemoteScrubInput: ViewModifier {
             }
             .onExitCommand(perform: isScrubbing ? onCancel : nil)
             .remoteHorizontalPan(isEnabled: isFocused.wrappedValue, onPan: onPan)
-            .remoteRingJog(isEnabled: isFocused.wrappedValue || isJogging, canBegin: canJog, onJog: onJog)
+            .remoteRingJog(isEnabled: isFocused.wrappedValue || isJogging, onJog: onJog)
             .onChange(of: isFocused.wrappedValue) { _, focused in
                 if !focused { onFocusLost() }
             }

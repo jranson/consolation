@@ -2,8 +2,8 @@
 //  MultiViewPanels.swift
 //  Consolation
 //
-//  The player's multi-view panels: PlayerKit's arrangement panel (long press, right-click, ⇧⌘A or the controls'
-//  Arrange button), the Add Tile / Replace picker, and the short notice when a tile can't be added.
+//  The player's multi-view panels: PlayerKit's arrangement panel (long press, right-click, ⇧⌘A or the More menu's
+//  Edit Multi-view), the Add Tile / Replace picker, and the short notice when a tile can't be added.
 //
 
 import PlayerKit

@@ -41,14 +41,32 @@ final class TVLogoWatchTests: TVRemoteTestCase {
         Thread.sleep(forTimeInterval: Self.autoHide)
     }
 
-    /// From the video: the controls, then More (the last control) and `title` in its menu.
+    /// From the video: the controls, then More (the last control), Logo Watch in its menu and `title` in that one.
     private func chooseInMore(_ title: String) {
         press(.select)
-        XCTAssertTrue(waitForFocusID("player.playPause"), "Select brings up the controls (\(focusedLabels))")
+        XCTAssertTrue(waitForControlsFocus(), "Select brings up the controls (\(focusedLabels))")
         // More is the last control: right stops there.
         press(.right, times: 8)
+        XCTAssertTrue(chooseInLogoWatch(title), "More › Logo Watch offers \(title) (\(focusedLabels))")
+    }
+
+    /// The controls are up and focus has left the video for them: on Play/Pause at first, later on the control that
+    /// had focus last (More, whose focus shows no identifier).
+    private func waitForControlsFocus(timeout: TimeInterval = 3) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !app.buttons["player.playPause"].exists || focusedID == "player.video" {
+            guard Date() < deadline else { return false }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return true
+    }
+
+    /// With focus on More: opens it, then its Logo Watch section, and chooses `title` there.
+    private func chooseInLogoWatch(_ title: String) -> Bool {
         press(.select)
-        XCTAssertTrue(choose(title), "More offers \(title) (\(focusedLabels))")
+        guard choose("Logo Watch") else { return false }
+        Self.settle()
+        return choose(title)
     }
 
     /// Opens the player, then More › Auto-detect Logos for Muting.
@@ -89,22 +107,20 @@ final class TVLogoWatchTests: TVRemoteTestCase {
         XCTAssertTrue(picker.waitForNonExistence(timeout: 3), "choosing closes the picker")
         XCTAssertTrue(waitForFocusID("player.video", timeout: 5), "focus returns to the video (\(focusedLabels))")
 
-        // The watch is saved: More now offers to turn it off, without detecting again.
+        // The watch is saved: More now offers to turn it off, without detecting again. The controls come back with
+        // focus on More, the control that had it last.
         press(.select)
-        XCTAssertTrue(waitForFocusID("player.playPause"), "the controls come back (\(focusedLabels))")
-        press(.right, times: 8)
-        press(.select)
-        XCTAssertTrue(choose("Turn Off Logo Watch"), "More offers Turn Off Logo Watch (\(focusedLabels))")
+        XCTAssertTrue(waitForControlsFocus(), "the controls come back (\(focusedLabels))")
+        XCTAssertTrue(chooseInLogoWatch("Turn Off Logo Watch"),
+                      "focus is on More again, which offers Turn Off Logo Watch (\(focusedLabels))")
         assertStillInTheApp("the menu doesn't leave the app")
 
         // Removing it forgets the logos: More no longer offers to edit them.
         // Choosing in the menu leaves focus in the controls, on More.
         Self.settle()
-        press(.select)
-        XCTAssertTrue(choose("Remove Logo Watch"), "More offers Remove Logo Watch (\(focusedLabels))")
+        XCTAssertTrue(chooseInLogoWatch("Remove Logo Watch"), "it offers Remove Logo Watch (\(focusedLabels))")
         Self.settle()
-        press(.select)
-        XCTAssertFalse(choose("Edit Logo Watch"), "nothing is left to edit (\(focusedLabels))")
+        XCTAssertFalse(chooseInLogoWatch("Edit Logo Watch"), "nothing is left to edit (\(focusedLabels))")
         assertStillInTheApp("removing doesn't leave the app")
     }
 
