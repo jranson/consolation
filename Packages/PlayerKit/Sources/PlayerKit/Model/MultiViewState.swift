@@ -14,7 +14,7 @@ nonisolated public struct MultiViewState: Hashable, Sendable {
     public internal(set) var mode: MultiViewMode
     /// Overlays over the tiles; the last is the innermost (Back pops it first).
     public internal(set) var overlays: [PlayerOverlay] = []
-    /// The last tile shown alone or in front. With "Audio follows focus" off, grid audio stays on it.
+    /// The last tile shown alone, in front or activated. With "Audio follows focus" off, grid audio stays on it.
     public internal(set) var lastForeground: TileID
     /// The grid tile audio has followed to (the session commits it after the focus dwell).
     public internal(set) var audioFocus: TileID
@@ -51,6 +51,17 @@ nonisolated public struct MultiViewState: Hashable, Sendable {
     public mutating func focus(_ tile: TileID) -> Bool {
         guard mode.isGrid, tiles.contains(tile), mode.tile != tile else { return false }
         mode = .grid(focused: tile)
+        return true
+    }
+
+    /// Grid: moves focus to `tile` and asks for its audio, whether or not audio follows focus. False in other modes or
+    /// for an unknown tile.
+    @discardableResult
+    public mutating func activate(_ tile: TileID) -> Bool {
+        guard mode.isGrid, tiles.contains(tile) else { return false }
+        mode = .grid(focused: tile)
+        // With "Audio follows focus" off, grid audio is on this one; with it on, the dwell moves it.
+        lastForeground = tile
         return true
     }
 

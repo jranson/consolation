@@ -127,7 +127,8 @@ struct PlayerMoreMenu: View, Equatable {
         }
     }
 
-    /// The arrangement panel (Add Tile, Replace, Move, Remove), and leaving multi-view for the target tile alone.
+    /// The arrangement panel (Add Tile, Replace, Move, Remove), whether the target tile pauses when not in focus
+    /// (a movie beside a live event), and leaving multi-view for the target tile alone.
     @ViewBuilder private var multiViewItems: some View {
         if session.isMultiView {
             section("Multi-view", systemImage: "square.grid.2x2") {
@@ -136,6 +137,9 @@ struct PlayerMoreMenu: View, Equatable {
                     session.multiView.present(.arrangement)
                 }
                 .accessibilityIdentifier("player.arrange")
+                if let tile = session.targetTile, session.multiView.canPauseWhenInactive(tile) {
+                    AutoPauseToggle(session: session.multiView, tile: tile)
+                }
                 Button("Exit Multi-view", systemImage: "rectangle.inset.filled") { session.exitMultiView() }
             }
         }

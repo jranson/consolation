@@ -78,6 +78,24 @@ struct MultiViewSessionTests {
         #expect(shop.last("b")?.playsAudio == false)
     }
 
+    @Test(arguments: [true, false])
+    func activatingATileMovesFocusAndAudioAndKeepsTheGrid(followsFocus: Bool) async throws {
+        let session = makeSession(followsFocus: followsFocus, shop: shop)
+        let first = FakeEngine(name: "a")
+        let tileA = session.adopt(engine: first, item: "a")
+        let tileB = try await session.add("b")
+        await session.settleAudio()
+        for tile in [tileA, tileB] {
+            #expect(session.activate(tile: tile))
+            await session.settleAudio()
+            #expect(session.mode == .grid(focused: tile))
+            #expect(session.audibleTile == tile)
+            #expect(session.tile(tile)?.engine.playsAudio == true)
+        }
+        session.select(tileB)
+        #expect(!session.activate(tile: tileA), "not while a tile is in front")
+    }
+
     @Test func audioStaysOnTheLastForegroundTileWhenNotFollowingFocus() async throws {
         let session = makeSession(followsFocus: false, shop: shop)
         let first = FakeEngine(name: "a")

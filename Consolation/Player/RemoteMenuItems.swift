@@ -49,6 +49,8 @@ struct RemoteMenu {
         RemoteMenuState(logoWatchIsMuting: logoWatch.isMuting,
                         hasLogoWatch: logoWatch.canDetect && logoWatch.hasSavedWatch,
                         isMultiView: session.isMultiView,
+                        canPauseOutOfFocus: session.targetTile.map(session.multiView.canPauseWhenInactive) ?? false,
+                        pausesOutOfFocus: session.targetTile?.pausesWhenInactive ?? false,
                         captionsAreOn: session.captionsAreOn,
                         isMuted: session.engine?.isMuted ?? false,
                         canRecord: recorder.options != nil,
@@ -73,6 +75,9 @@ struct RemoteMenu {
         case .editMultiView:
             session.hideControls()
             session.multiView.present(.arrangement)
+        case .pauseOutOfFocus, .keepPlaying:
+            guard let tile = session.targetTile else { return }
+            session.multiView.setPausesWhenInactive(row == .pauseOutOfFocus, for: tile.id)
         case .exitMultiView:
             session.exitMultiView()
         case .disableCaptions:

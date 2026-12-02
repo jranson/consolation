@@ -24,7 +24,11 @@ struct MultiViewPanels: View {
                 ArrangementPanel(session: session.multiView, audioFollowsFocus: $prefs.audioFollowsFocus,
                                  actions: actions) { $0.item.title }
                     .frame(maxWidth: 720)
+                    #if os(iOS)
+                    .padding(16)
+                    #else
                     .padding(40)
+                    #endif
                     #if os(tvOS)
                     .focusSection()
                     #endif

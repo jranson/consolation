@@ -105,6 +105,8 @@ extension MultiViewSession {
             newState?.commitAudioFocus(target)
             if let newState, newState != state { state = newState }
         }
+        // A tile its option paused plays on as its sound comes up.
+        syncAutoPause()
         let oldEngine = soundingTile.flatMap { tile($0)?.engine }
         for tile in tiles where tile.id != target && tile.id != soundingTile && tile.engine.playsAudio {
             tile.engine.playsAudio = false

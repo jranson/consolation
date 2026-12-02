@@ -54,6 +54,7 @@ public final class MultiViewSession<Item: Hashable & Sendable> {
     @ObservationIgnored let capacity: (any TileCapacityProviding<Item>)?
     @ObservationIgnored let timing: AudioFocusTiming
     @ObservationIgnored let isUnavailable: (PlaybackError) -> Bool
+    @ObservationIgnored let canAutoPause: (Item) -> Bool
     /// The tile whose audio plays at full volume now.
     @ObservationIgnored var soundingTile: TileID?
     /// Where a pending audio move is going, and the task doing it.
@@ -65,15 +66,18 @@ public final class MultiViewSession<Item: Hashable & Sendable> {
     /// - Parameters:
     ///   - capacity: the host's tuner (or other source) check; nil allows everything within the budget.
     ///   - isUnavailable: which engine failures mean "no capacity right now" (shown as unavailable with Retry).
+    ///   - canAutoPause: whether an item may have "Pause When Not in Focus" (not a live one).
     public init(budget: TileBudget = .platformDefault, audioFollowsFocus: Bool = true,
                 capacity: (any TileCapacityProviding<Item>)? = nil, timing: AudioFocusTiming = .standard,
                 isUnavailable: @escaping (PlaybackError) -> Bool = { _ in false },
+                canAutoPause: @escaping (Item) -> Bool = { _ in true },
                 makeEngine: @escaping EngineFactory) {
         self.budget = budget
         self.audioFollowsFocus = audioFollowsFocus
         self.capacity = capacity
         self.timing = timing
         self.isUnavailable = isUnavailable
+        self.canAutoPause = canAutoPause
         self.makeEngine = makeEngine
     }
 
@@ -146,7 +150,10 @@ public final class MultiViewSession<Item: Hashable & Sendable> {
     /// Stops every engine (releasing every stream and tuner) and empties the session.
     public func stopAll() {
         cancelAudio(normalizing: false)
-        for tile in tiles { tile.engine.stop() }
+        for tile in tiles {
+            tile.releaseAutoPause()
+            tile.engine.stop()
+        }
         tiles = []
         state = nil
         soundingTile = nil
@@ -169,6 +176,12 @@ public final class MultiViewSession<Item: Hashable & Sendable> {
     @discardableResult
     public func focus(tile: TileID) -> Bool {
         mutate { $0.focus(tile) } ?? false
+    }
+
+    /// Grid: focuses `tile` and moves audio to it, keeping the grid (a two-finger tap).
+    @discardableResult
+    public func activate(tile: TileID) -> Bool {
+        mutate { $0.activate(tile) } ?? false
     }
 
     /// Click, Select, tap or Return: grid → foreground; foreground or single → controls (the host shows them).
@@ -256,5 +269,6 @@ public final class MultiViewSession<Item: Hashable & Sendable> {
             guard let role = roles[tile.id], tile.engine.decodeTier != role.tier else { continue }
             tile.engine.setDecodeTier(role.tier)
         }
+        syncAutoPause()
     }
 }

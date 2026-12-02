@@ -40,8 +40,8 @@ final class FakeEngine: PlaybackEngine {
     }
 
     func start() { startCount += 1 }
-    func pause() {}
-    func resume() {}
+    func pause() { state = .paused }
+    func resume() { state = .playing }
     func stop() {
         stopCount += 1
         state = .idle
@@ -91,10 +91,11 @@ let instantTiming = AudioFocusTiming(
 )
 
 func makeSession(budget: TileBudget = TileBudget(maximumTiles: 6), followsFocus: Bool = true,
-                 capacity: FakeCapacity? = nil, shop: EngineShop) -> MultiViewSession<String> {
+                 capacity: FakeCapacity? = nil, canAutoPause: @escaping (String) -> Bool = { _ in true },
+                 shop: EngineShop) -> MultiViewSession<String> {
     let session = MultiViewSession<String>(
         budget: budget, audioFollowsFocus: followsFocus, capacity: capacity, timing: instantTiming,
-        isUnavailable: { $0.code == 805 }, makeEngine: shop.make
+        isUnavailable: { $0.code == 805 }, canAutoPause: canAutoPause, makeEngine: shop.make
     )
     session.containerSize = CGSize(width: 1920, height: 1080)
     return session

@@ -43,6 +43,9 @@ extension PlayerSession {
         error.domain == "HDHomeRun" && error.code == 805
     }
 
+    /// Whether a tile playing `item` may have "Pause When Not in Focus": live video can't wait.
+    nonisolated static func canWait(_ item: PlayingItem) -> Bool { !item.isLive }
+
     /// Whether two or more tiles play.
     var isMultiView: Bool { multiView.isMultiView }
 

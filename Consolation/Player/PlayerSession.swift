@@ -113,7 +113,7 @@ final class PlayerSession {
         self.preferences = preferences
         let owner = SessionReference()
         multiView = MultiViewSession(audioFollowsFocus: preferences.audioFollowsFocus, capacity: capacity,
-                                     isUnavailable: Self.isTunerUnavailable) { item, tile in
+                                     isUnavailable: Self.isTunerUnavailable, canAutoPause: Self.canWait) { item, tile in
             let session = owner.session
             let tiles = session?.multiView.tiles ?? []
             let engine = makeEngine(item, tile, !tiles.isEmpty && tiles.first?.id != tile)
@@ -291,6 +291,7 @@ final class PlayerSession {
             start(item)
             return
         }
+        targetTile?.releaseAutoPause()
         switch engine.state {
         case .paused:
             pauseReleaseTask?.cancel()

@@ -63,7 +63,10 @@ public extension MultiViewSession {
     /// looks the same until `restartEngines()` (the app going to the background and back).
     func stopEngines() {
         cancelAudio(normalizing: false)
-        for tile in tiles { tile.engine.stop() }
+        for tile in tiles {
+            tile.releaseAutoPause()
+            tile.engine.stop()
+        }
     }
 
     /// Starts every tile again with a new engine for its item.
@@ -82,6 +85,7 @@ public extension MultiViewSession {
     @discardableResult
     func remove(_ tileID: TileID) -> Bool {
         guard tiles.count > 1, let tile = tile(tileID) else { return false }
+        tile.releaseAutoPause()
         tile.engine.stop()
         tiles.removeAll { $0.id == tileID }
         if soundingTile == tileID { soundingTile = nil }
@@ -96,7 +100,10 @@ public extension MultiViewSession {
     func exitMultiView(keeping: TileID? = nil) -> TileID? {
         guard var newState = state else { return nil }
         let removed = Set(newState.exitMultiView(keeping: keeping))
-        for tile in tiles where removed.contains(tile.id) { tile.engine.stop() }
+        for tile in tiles where removed.contains(tile.id) {
+            tile.releaseAutoPause()
+            tile.engine.stop()
+        }
         tiles.removeAll { removed.contains($0.id) }
         if let sounding = soundingTile, removed.contains(sounding) { soundingTile = nil }
         if let target = audioTarget, removed.contains(target) { cancelAudio(normalizing: false) }
@@ -109,7 +116,8 @@ public extension MultiViewSession {
     func snapshot() -> MultiViewSnapshot<Item>? {
         guard let state else { return nil }
         return MultiViewSnapshot(items: tiles.map(\.item), focusedIndex: state.index(of: state.focusedTile) ?? 0,
-                                 wasForeground: state.mode.foregroundTile != nil)
+                                 wasForeground: state.mode.foregroundTile != nil,
+                                  pausingIndices: Set(tiles.indices.filter { tiles[$0].pausesWhenInactive }))
     }
 
     /// Re-adds the snapshot's items around the tiles still playing (matching items are reused, not restarted), puts
@@ -139,6 +147,9 @@ public extension MultiViewSession {
         if let focused, tiles.count > 1 {
             mutate { $0.show(snapshot.wasForeground ? .foreground(focused) : .grid(focused: focused)) }
         }
+        for index in snapshot.pausingIndices where placed.indices.contains(index) {
+            if let tile = placed[index] { setPausesWhenInactive(true, for: tile) }
+        }
         return failures
     }
 }
@@ -149,8 +160,11 @@ extension MultiViewSession {
         guard tiles.count < limit else { throw .tileLimit(limit) }
     }
 
-    /// Swaps in a new engine for `tile`. It inherits the tile's role and, if the tile was sounding, the audio.
+    /// Swaps in a new engine for `tile`. It inherits the tile's role and, if the tile was sounding, the audio. "Pause
+    /// When Not in Focus" stays with the item it was chosen for.
     func restartEngine(of tile: PlayerTile<Item>, with item: Item) {
+        tile.releaseAutoPause()
+        if item != tile.item { tile.pausesWhenInactive = false }
         tile.engine.stop()
         let engine = makeEngine(item, tile.id)
         let sounds = soundingTile == tile.id
@@ -161,6 +175,7 @@ extension MultiViewSession {
         tile.engine = engine
         applyRoles()
         engine.start()
+        if tile.pausesWhenInactive, !tile.isActive { autoPause(tile) }
         syncAudio()
     }
 }

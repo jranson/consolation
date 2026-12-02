@@ -4,8 +4,8 @@
 //
 //  The arrangement panel: a glass panel over the player with a miniature map of the tiles (each tile's title from the
 //  host, the audible one marked). Choosing a tile in the map targets the actions: Add Tile (the host shows its picker),
-//  Replace (the host's picker for the targeted tile), Move ← →, Remove Tile, "Audio follows focus" and Exit Multi-view
-//  (keeps the targeted tile). The focused or front tile is targeted first. Back (Esc on the Mac, Menu on Apple TV)
+//  Replace (the host's picker for the targeted tile), Move ← →, Remove Tile, "Pause When Not in Focus", "Audio follows
+//  focus" and Exit Multi-view (keeps the targeted tile). The focused or front tile is targeted first. Back (Esc on the Mac, Menu on Apple TV)
 //  closes it.
 //
 
@@ -54,10 +54,38 @@ public struct ArrangementPanel<Item: Hashable & Sendable>: View {
     }
 
     public var body: some View {
+        fittedContent
+            .frame(maxWidth: Self.panelWidth)
+            .glassEffect(.regular, in: .rect(cornerRadius: 28))
+            #if !os(iOS)
+            .focusSection()
+            .onExitCommand { session.dismiss(.arrangement) }
+            #endif
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("multiview.arrangement")
+    }
+
+    /// An iPhone on its side is shorter than the panel, which scrolls there.
+    @ViewBuilder private var fittedContent: some View {
+        #if os(iOS)
+        ViewThatFits(in: .vertical) {
+            content
+            ScrollView { content }
+                .clipShape(.rect(cornerRadius: 28))
+        }
+        #else
+        content
+        #endif
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Arrange Multi-view").font(.title3.bold())
             ArrangementMap(session: session, target: target, title: title) { chosen = $0 }
             actionRows
+            if let tile = target.flatMap({ session.tile($0) }), session.isMultiView {
+                AutoPauseToggle(session: session, tile: tile)
+            }
             Toggle("Audio follows focus", isOn: $audioFollowsFocus)
             HStack {
                 Button("Exit Multi-view", systemImage: "rectangle") { exitMultiView() }
@@ -66,15 +94,7 @@ public struct ArrangementPanel<Item: Hashable & Sendable>: View {
                 Button("Done") { session.dismiss(.arrangement) }
             }
         }
-        .padding(28)
-        .frame(maxWidth: Self.panelWidth)
-        .glassEffect(.regular, in: .rect(cornerRadius: 28))
-        #if !os(iOS)
-        .focusSection()
-        .onExitCommand { session.dismiss(.arrangement) }
-        #endif
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("multiview.arrangement")
+        .padding(Self.contentPadding)
     }
 
     private var actionRows: some View {
@@ -121,12 +141,42 @@ public struct ArrangementPanel<Item: Hashable & Sendable>: View {
         }
     }
 
+    private static var contentPadding: CGFloat {
+        #if os(iOS)
+        20
+        #else
+        28
+        #endif
+    }
+
     private static var panelWidth: CGFloat {
         #if os(tvOS)
         900
         #else
         560
         #endif
+    }
+}
+
+/// "Pause When Not in Focus" for one tile: in the panel, and in menus. Off and disabled for live video.
+public struct AutoPauseToggle<Item: Hashable & Sendable>: View {
+    private let session: MultiViewSession<Item>
+    private let tile: PlayerTile<Item>
+
+    public init(session: MultiViewSession<Item>, tile: PlayerTile<Item>) {
+        self.session = session
+        self.tile = tile
+    }
+
+    public var body: some View {
+        let isAllowed = session.canPauseWhenInactive(tile)
+        Toggle("Pause When Not in Focus", systemImage: "pause.circle", isOn: Binding {
+            isAllowed && tile.pausesWhenInactive
+        } set: { pauses in
+            session.setPausesWhenInactive(pauses, for: tile.id)
+        })
+        .disabled(!isAllowed)
+        .accessibilityIdentifier("multiview.autoPause")
     }
 }
 
@@ -155,7 +205,8 @@ private struct ArrangementMap<Item: Hashable & Sendable>: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.black.opacity(0.35))
             ForEach(Array(zip(session.tiles, cells)), id: \.0.id) { tile, cell in
                 Button { choose(tile.id) } label: {
-                    MapCell(title: title(tile), isTarget: tile.id == target, isAudible: tile.id == audible)
+                    MapCell(title: title(tile), isTarget: tile.id == target, isAudible: tile.id == audible,
+                            pauses: tile.pausesWhenInactive)
                 }
                 .buttonStyle(.plain)
                 .frame(width: cell.width, height: cell.height)
@@ -172,6 +223,7 @@ private struct MapCell: View {
     let title: String
     let isTarget: Bool
     let isAudible: Bool
+    let pauses: Bool
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -185,9 +237,12 @@ private struct MapCell: View {
                 .multilineTextAlignment(.center)
                 .padding(6)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if isAudible {
-                Image(systemName: "speaker.wave.2.fill").font(.caption2).padding(5)
+            HStack(spacing: 4) {
+                if pauses { Image(systemName: "pause.circle.fill").accessibilityLabel("Pauses When Not in Focus") }
+                if isAudible { Image(systemName: "speaker.wave.2.fill") }
             }
+            .font(.caption2)
+            .padding(5)
         }
         .foregroundStyle(.white)
         .contentShape(Rectangle())

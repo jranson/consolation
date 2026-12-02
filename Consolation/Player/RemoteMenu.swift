@@ -16,6 +16,9 @@ nonisolated enum RemoteMenuRow: String, Hashable, Sendable, CaseIterable {
     case unmuteLogoWatch
     case editLogoWatch
     case editMultiView
+    /// Multi-view's "Pause When Not in Focus", for a tile whose video isn't live.
+    case pauseOutOfFocus
+    case keepPlaying
     case exitMultiView
     case disableCaptions
     case mute
@@ -32,6 +35,8 @@ nonisolated enum RemoteMenuRow: String, Hashable, Sendable, CaseIterable {
         case .unmuteLogoWatch: String(localized: "Unmute Logo Watch")
         case .editLogoWatch: String(localized: "Edit Logo Watch")
         case .editMultiView: String(localized: "Edit Multi-view")
+        case .pauseOutOfFocus: String(localized: "Pause When Not in Focus")
+        case .keepPlaying: String(localized: "Keep Playing When Not in Focus")
         case .exitMultiView: String(localized: "Exit Multi-view")
         case .disableCaptions: String(localized: "Disable Captions")
         case .mute: String(localized: "Mute")
@@ -49,6 +54,8 @@ nonisolated enum RemoteMenuRow: String, Hashable, Sendable, CaseIterable {
         case .unmuteLogoWatch: "speaker.wave.2.fill"
         case .editLogoWatch: "slider.horizontal.3"
         case .editMultiView: "square.grid.2x2"
+        case .pauseOutOfFocus: "pause.circle"
+        case .keepPlaying: "play.circle"
         case .exitMultiView: "rectangle.inset.filled"
         case .disableCaptions: "captions.bubble"
         case .mute: "speaker.slash.fill"
@@ -68,6 +75,9 @@ nonisolated struct RemoteMenuState: Equatable, Sendable {
     /// What plays has logos saved (its watch may be off).
     var hasLogoWatch = false
     var isMultiView = false
+    /// The tile's video can wait (it isn't live), and whether it already pauses when not in focus.
+    var canPauseOutOfFocus = false
+    var pausesOutOfFocus = false
     /// Captions or subtitles are drawn over the video.
     var captionsAreOn = false
     /// The user's own mute.
@@ -83,7 +93,11 @@ nonisolated struct RemoteMenuState: Equatable, Sendable {
         var rows: [RemoteMenuRow] = []
         if logoWatchIsMuting { rows.append(.unmuteLogoWatch) }
         if hasLogoWatch { rows.append(.editLogoWatch) }
-        if isMultiView { rows += [.editMultiView, .exitMultiView] }
+        if isMultiView {
+            rows.append(.editMultiView)
+            if canPauseOutOfFocus { rows.append(pausesOutOfFocus ? .keepPlaying : .pauseOutOfFocus) }
+            rows.append(.exitMultiView)
+        }
         if captionsAreOn { rows.append(.disableCaptions) }
         rows.append(isMuted ? .unmute : .mute)
         rows.append(.stop)

@@ -4,7 +4,7 @@
 //
 //  What a multi-view tile shows over its video: its channel or title, a spinner while it starts, and "Tuner
 //  Unavailable" or the failure with Retry inside its cell, with a red dot before the title while a server's DVR
-//  records its channel. A single stream shows none of it; the player's own overlays
+//  records its channel, and a pause sign while "Pause When Not in Focus" holds it. A single stream shows none of it; the player's own overlays
 //  cover that.
 //
 
@@ -51,6 +51,11 @@ struct TileOverlayView: View {
                 Circle().fill(.red).frame(width: 8, height: 8)
                     .accessibilityLabel("Recording")
                     .accessibilityIdentifier("multiview.tileRecording")
+            }
+            if tile.isAutoPaused {
+                Image(systemName: "pause.fill")
+                    .accessibilityLabel("Paused until in focus")
+                    .accessibilityIdentifier("multiview.tileAutoPaused")
             }
             Text(title).lineLimit(1)
         }

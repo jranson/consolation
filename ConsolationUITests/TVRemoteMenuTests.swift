@@ -184,4 +184,33 @@ final class TVRemoteMenuTests: TVRemoteTestCase {
         XCTAssertTrue(tiles.element(boundBy: 1).waitForNonExistence(timeout: 5), "one stream is left")
         XCTAssertTrue(waitForFocusID("player.video", timeout: 5), "the one video has focus (\(focusedLabels))")
     }
+
+    /// A tile whose video isn't live offers Pause When Not in Focus, which then reads Keep Playing When Not in Focus;
+    /// the arrangement panel shows the same choice.
+    func testATileThatIsNotLiveOffersPauseWhenNotInFocus() {
+        launch(["-ConsolationPane", "home", "-ConsolationPlayURL", "file:///ui-test/one.ts",
+                "-ConsolationAddTileURLs", "file:///ui-test/movie.mp4"], waitsForPill: false)
+        XCTAssertTrue(tiles.element(boundBy: 1).waitForExistence(timeout: 8), "two tiles play")
+        Self.settle()
+        XCTAssertTrue(focusedTile.waitForExistence(timeout: 3), "a tile has focus (focused: \(focusedLabels))")
+
+        openMenu(expecting: "Edit Multi-view")
+        XCTAssertEqual(rowsFromFocus(), ["Edit Multi-view", "Pause When Not in Focus", "Exit Multi-view", "Mute",
+                                         "Stop Playback", Self.stats])
+        press(.menu)
+        XCTAssertTrue(focusedTile.waitForExistence(timeout: 3), "Back returns to the tile (\(focusedLabels))")
+        openMenu(expecting: "Edit Multi-view")
+        XCTAssertTrue(choose("Pause When Not in Focus"), "it can be chosen (\(focusedLabels))")
+        XCTAssertTrue(focusedTile.waitForExistence(timeout: 3), "choosing it closes the menu (\(focusedLabels))")
+
+        openMenu(expecting: "Edit Multi-view")
+        press(.down)
+        XCTAssertTrue(focusedShows("Keep Playing When Not in Focus"), "the row turned around (\(focusedLabels))")
+        press(.up)
+        press(.select)
+        XCTAssertTrue(app.descendants(matching: .any)["multiview.autoPause"].waitForExistence(timeout: 3),
+                      "the arrangement panel has it too")
+        press(.menu)
+        XCTAssertTrue(focusedTile.waitForExistence(timeout: 3), "Back closes the panel (\(focusedLabels))")
+    }
 }

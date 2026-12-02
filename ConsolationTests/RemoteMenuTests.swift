@@ -27,6 +27,12 @@ struct RemoteMenuTests {
         // A saved watch that isn't muting can be edited, with nothing to unmute.
         #expect(RemoteMenuState(hasLogoWatch: true).rows == [.editLogoWatch, .mute, .stop, .showStats])
         #expect(RemoteMenuState(isMultiView: true).rows == [.editMultiView, .exitMultiView, .mute, .stop, .showStats])
+        // Pause When Not in Focus: a multi-view tile that isn't live, and only there.
+        #expect(RemoteMenuState(isMultiView: true, canPauseOutOfFocus: true).rows
+                == [.editMultiView, .pauseOutOfFocus, .exitMultiView, .mute, .stop, .showStats])
+        #expect(RemoteMenuState(isMultiView: true, canPauseOutOfFocus: true, pausesOutOfFocus: true).rows
+                == [.editMultiView, .keepPlaying, .exitMultiView, .mute, .stop, .showStats])
+        #expect(RemoteMenuState(canPauseOutOfFocus: true).rows == [.mute, .stop, .showStats])
         #expect(RemoteMenuState(captionsAreOn: true).rows == [.disableCaptions, .mute, .stop, .showStats])
         #expect(RemoteMenuState(canRecord: true).rows == [.mute, .stop, .record, .showStats])
         #expect(RemoteMenuState(canRecord: true, hasRecording: true).rows == [.mute, .stop, .recording, .showStats])

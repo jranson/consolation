@@ -26,6 +26,14 @@ public final class PlayerTile<Item: Hashable & Sendable>: Identifiable {
     public let id: TileID
     public internal(set) var item: Item
     public internal(set) var engine: any PlaybackEngine
+    /// "Pause When Not in Focus" (MultiViewSessionAutoPause.swift).
+    public internal(set) var pausesWhenInactive = false
+    /// That option has it paused now.
+    public internal(set) var isAutoPaused = false
+    /// It has, or last had, the sound.
+    @ObservationIgnored var isActive = false
+    /// Waiting for its first picture to pause it.
+    @ObservationIgnored var autoPauseTask: Task<Void, Never>?
     @ObservationIgnored let isUnavailable: (PlaybackError) -> Bool
 
     init(id: TileID, item: Item, engine: any PlaybackEngine, isUnavailable: @escaping (PlaybackError) -> Bool) {
@@ -103,8 +111,11 @@ nonisolated public struct MultiViewSnapshot<Item: Hashable & Sendable>: Hashable
     public var focusedIndex: Int
     /// Whether that tile was in front.
     public var wasForeground: Bool
+    /// The tiles that pause when not in focus.
+    public var pausingIndices: Set<Int>
 
-    public init(items: [Item], focusedIndex: Int, wasForeground: Bool) {
+    public init(items: [Item], focusedIndex: Int, wasForeground: Bool, pausingIndices: Set<Int> = []) {
+        self.pausingIndices = pausingIndices
         self.items = items
         self.focusedIndex = focusedIndex
         self.wasForeground = wasForeground
